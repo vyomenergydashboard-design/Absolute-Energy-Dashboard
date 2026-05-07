@@ -153,6 +153,11 @@ export default function Sidebar() {
 							{!collapsed && <span>MQTT Config</span>}
 						</Link>
 
+						<Link to="/access" className={`nav-item ${isActive('/access')}`} title="Access Control">
+							<span className="material-symbols-rounded">admin_panel_settings</span>
+							{!collapsed && <span>Access Control</span>}
+						</Link>
+
 						<div className="nav-section-label" style={{ marginTop: '16px' }}>DATA</div>
 
 						<Link to="/csvMeters" className={`nav-item ${isActive('/csvMeters')}`} title="Upload Meters">

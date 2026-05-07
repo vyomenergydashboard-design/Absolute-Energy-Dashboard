@@ -5,7 +5,10 @@
 -- This should avoid an error when the type already exists. This is an issue since
 -- the OED install stops the creation of database items after this.
 DO $$ BEGIN
-    CREATE TYPE user_type AS ENUM('admin', 'csv', 'obvius', 'export');
+    CREATE TYPE user_type AS ENUM('admin', 'csv', 'obvius', 'export', 'viewer', 'manager');
 EXCEPTION
     WHEN duplicate_object THEN null;
 END $$;
+
+ALTER TYPE user_type ADD VALUE IF NOT EXISTS 'viewer';
+ALTER TYPE user_type ADD VALUE IF NOT EXISTS 'manager';

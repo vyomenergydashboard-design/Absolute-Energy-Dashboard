@@ -98,6 +98,7 @@ async function createSchema(conn) {
 	const Cik = require('./Cik');
 	const MqttSource = require('./MqttSource');
 	const GlobalSettings = require('./GlobalSettings');
+	const UserSourceAccess = require('./UserSourceAccess');
 
 	/* eslint-enable global-require */
 	await LogEmail.createTable(conn);
@@ -133,6 +134,8 @@ async function createSchema(conn) {
 	await Map.createTable(conn);
 	await conn.none(sqlFile('baseline/create_function_get_average_reading.sql'));
 	await Configfile.createTable(conn);
+	// RBAC: user → MQTT source access table (must come after users + mqtt_sources)
+	await UserSourceAccess.createTable(conn);
 }
 
 module.exports = {

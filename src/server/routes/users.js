@@ -43,13 +43,25 @@ router.get('/token', optionalAuthMiddleware, async (req, res) => {
 				try {
 					const conn = getConnection();
 					const userProfile = await User.getByID(decoded.data, conn);
+
+					// RBAC: fetch user's allowed MQTT source IDs
+					const UserSourceAccess = require('../models/UserSourceAccess');
+					let allowedSourceIds = [];
+					if (userProfile.role === 'admin') {
+						const allSources = await conn.any(`SELECT id FROM mqtt_sources WHERE broker_url IS NOT NULL AND broker_url != ''`);
+						allowedSourceIds = allSources.map(r => r.id);
+					} else {
+						allowedSourceIds = await UserSourceAccess.getSourceIdsForUser(userProfile.id, conn);
+					}
+
 					res.status(200).json(
 						{
 							username: userProfile.username,
 							role: userProfile.role,
 							image: userProfile.image,
 							email: userProfile.email,
-							mobileNo: userProfile.mobileNo
+							mobileNo: userProfile.mobileNo,
+							allowedSourceIds: allowedSourceIds
 						});
 				} catch (error) {
 					res.status(401).json({ message: 'User does not exist in database.' });

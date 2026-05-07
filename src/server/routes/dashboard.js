@@ -252,25 +252,54 @@ router.post('/set-logo', async (req, res) => {
 
 /* ─────────────────────────────────────────────
    GET /api/dashboard/active-meter-ids
-   Returns meter IDs belonging to the active MQTT source
+   RBAC-aware: returns meter IDs the user is allowed to see.
+   - Admin → all enabled meters
+   - Authenticated user → meters from their granted sources
+   - Unauthenticated → all enabled meters (public backward compat)
    ───────────────────────────────────────────── */
 router.get('/active-meter-ids', async (req, res) => {
     try {
         const db = getConnection();
-        const activeRow = await db.oneOrNone(
-            `SELECT value FROM global_settings WHERE key = 'active_mqtt_source_id'`
-        );
-        if (!activeRow || !activeRow.value) {
+        const jwt = require('jsonwebtoken');
+        const secretToken = require('../config').secretToken;
+        const User = require('../models/User');
+        const UserSourceAccess = require('../models/UserSourceAccess');
+
+        const token = req.headers.token || req.query.token;
+
+        // If no token, return all enabled meters (public/backward-compatible behavior)
+        if (!token) {
+            const rows = await db.any(`SELECT id FROM meters WHERE enabled = true`);
+            return res.json({ sourceId: null, meterIds: rows.map(r => r.id) });
+        }
+
+        let decoded;
+        try {
+            decoded = jwt.verify(token, secretToken);
+        } catch (_) {
+            const rows = await db.any(`SELECT id FROM meters WHERE enabled = true`);
+            return res.json({ sourceId: null, meterIds: rows.map(r => r.id) });
+        }
+
+        const userId = decoded.data;
+        const user = await User.getByID(userId, db);
+
+        // Admin sees everything
+        if (user.role === User.role.ADMIN) {
+            const rows = await db.any(`SELECT id FROM meters WHERE enabled = true`);
+            return res.json({ sourceId: null, meterIds: rows.map(r => r.id) });
+        }
+
+        // Regular user — filter by source access
+        const sourceIds = await UserSourceAccess.getSourceIdsForUser(userId, db);
+        if (sourceIds.length === 0) {
             return res.json({ sourceId: null, meterIds: [] });
         }
-        const sourceId = parseInt(activeRow.value, 10);
-        const rows = await db.any(
-            `SELECT id FROM meters WHERE mqtt_source_id = $1 AND enabled = true`,
-            [sourceId]
-        );
+
+        const meterIds = await UserSourceAccess.getAllowedMeterIds(userId, db);
         res.json({
-            sourceId,
-            meterIds: rows.map(r => r.id)
+            sourceId: sourceIds[0], // primary source for backward compat
+            meterIds
         });
     } catch (e) {
         console.error('Error fetching active meter ids:', e);

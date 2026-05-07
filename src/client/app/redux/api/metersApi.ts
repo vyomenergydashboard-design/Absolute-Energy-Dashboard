@@ -115,25 +115,38 @@ export const selectActiveMqttSourceId = createSelector(
 	(activeMqttSource) => activeMqttSource?.id ?? null
 );
 
-// Memoized selector: meters filtered to only those belonging to the active MQTT source.
-// - Returns ALL meters if no active source is known (MQTT not configured).
-// - Returns meters where mqttSourceId matches the active source, or is null (non-MQTT meters).
-// MUST be a memoized createSelector — plain functions calling .filter() return a new
-// array reference every render, which causes infinite re-render loops via reselect.
+// Memoized selector: meters filtered to only those belonging to the active MQTT source
+// AND that the current user has RBAC access to.
+// - Admin or unauthenticated: returns meters for the active source (or all if no source).
+// - Non-admin authenticated user: additionally filters by their allowedSourceIds.
 export const selectActiveSourceMeters = createSelector(
 	selectAllMeters,
 	selectActiveMqttSourceId,
-	(allMeters, activeSourceId) => {
+	(state: RootState) => state.currentUser.profile?.allowedSourceIds || [],
+	(state: RootState) => state.currentUser.profile?.role,
+	(allMeters, activeSourceId, allowedSourceIds, userRole) => {
 		// Only consider meters that are enabled
 		const enabledMeters = allMeters.filter(m => m.enabled);
-		
+
 		// If there is no active MQTT source (either none configured or all disabled),
 		// we should only show manually created meters (mqttSourceId === null).
 		if (activeSourceId === null) {
 			return enabledMeters.filter(m => m.mqttSourceId === null);
 		}
-		
-		return enabledMeters.filter(m => m.mqttSourceId === null || m.mqttSourceId === activeSourceId);
+
+		// Filter by active MQTT source
+		let filtered = enabledMeters.filter(m => m.mqttSourceId === null || m.mqttSourceId === activeSourceId);
+
+		// RBAC: for non-admin authenticated users, further restrict to allowed sources
+		if (userRole && userRole !== 'admin' && allowedSourceIds.length > 0) {
+			const allowedSet = new Set(allowedSourceIds);
+			filtered = filtered.filter(m => m.mqttSourceId === null || allowedSet.has(m.mqttSourceId));
+		} else if (userRole && userRole !== 'admin' && allowedSourceIds.length === 0) {
+			// Authenticated non-admin with zero grants: only show non-MQTT meters
+			filtered = filtered.filter(m => m.mqttSourceId === null);
+		}
+
+		return filtered;
 	}
 
 );

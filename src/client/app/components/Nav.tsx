@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../redux/reduxHooks';
 import { selectDisplayTitle } from '../redux/slices/adminSlice';
 import { selectTheme, toggleTheme, selectSelectedDeviceId } from '../redux/slices/appStateSlice';
+import { selectCurrentUserState } from '../redux/slices/currentUserSlice';
 import './dashboard.css';
 import LogoComponent from './LogoComponent';
 import { useDashboardSettings } from '../hooks/useDashboardSettings';
@@ -18,24 +19,35 @@ export default function Nav({ style }: { style?: React.CSSProperties }) {
 	const siteTitle = useAppSelector(selectDisplayTitle);
 	const theme = useAppSelector(selectTheme);
 	const selectedDeviceId = useAppSelector(selectSelectedDeviceId);
+	const { token } = useAppSelector(selectCurrentUserState);
 	const { settings } = useDashboardSettings();
 
 	// Fetch notifications when drawer opens
 	useEffect(() => {
 		if (notificationOpen) {
 			setNotifLoading(true);
-			fetch('/api/logs/logsmsg/getLogsByDateRangeAndType?timeInterval=all&logTypes=INFO,WARN,ERROR&logLimit=15')
+			fetch('/api/logs/logsmsg/getLogsByDateRangeAndType?timeInterval=all&logTypes=INFO,WARN,ERROR&logLimit=15', {
+				headers: {
+					'token': token || ''
+				}
+			})
 				.then(res => res.json())
 				.then(data => {
-					setNotifications(data);
+					if (Array.isArray(data)) {
+						setNotifications(data);
+					} else {
+						console.error('Notifications API returned non-array data:', data);
+						setNotifications([]);
+					}
 					setNotifLoading(false);
 				})
 				.catch(err => {
 					console.error('Failed to fetch notifications', err);
+					setNotifications([]);
 					setNotifLoading(false);
 				});
 		}
-	}, [notificationOpen]);
+	}, [notificationOpen, token]);
 
 	// Get the selected device label for the header
 	const getSelectedDeviceLabel = (): string => {
@@ -144,7 +156,7 @@ export default function Nav({ style }: { style?: React.CSSProperties }) {
 			</div>
 
 			{/* Sub-Header Row */}
-			<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', width: '100%', padding: '26px 8px 10px' }}>
+			<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', width: '100%', padding: '35px 8px 10px' }}>
 				<div className="nav-greetings" style={{ flexDirection: 'column', marginBottom: 0 }}>
 					<h2 style={{ fontSize: '26px', fontWeight: '700', color: theme === 'dark' ? '#00F2EA' : '#2B3674', margin: 0, lineHeight: 1.2 }}>{getPageTitle()}</h2>
 					<h1 style={{ fontSize: '16px', color: theme === 'dark' ? '#D1D5DB' : '#6B7280', margin: 0, marginTop: '4px', fontWeight: 400 }}>{currentDate}</h1>

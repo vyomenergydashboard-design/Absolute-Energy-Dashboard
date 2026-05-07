@@ -5,7 +5,7 @@ import 'plotly.js-dist-min';
 import { getDashboardSettings } from '../hooks/useDashboardSettings';
 import * as moment from 'moment';
 import { useAppSelector } from '../redux/reduxHooks';
-import { selectAllMeters } from '../redux/api/metersApi';
+import { selectActiveSourceMeters } from '../redux/api/metersApi';
 import { selectTheme } from '../redux/slices/appStateSlice';
 import { useDashboardSettings } from '../hooks/useDashboardSettings';
 
@@ -28,7 +28,7 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 	const [data, setData] = React.useState<Partial<Plotly.PlotData>[]>([]);
 	const [error, setError] = React.useState<string | null>(null);
 	const [loaded, setLoaded] = React.useState(false);
-	const allMeters = useAppSelector(selectAllMeters);
+	const allMeters = useAppSelector(selectActiveSourceMeters);
 	const theme = useAppSelector(selectTheme);
 	const isDarkMode = theme === 'dark';
 	const { settings, isLoaded } = useDashboardSettings();
@@ -170,6 +170,76 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 		return [min - padding, max + padding];
 	}, [data]);
 
+	// ── Max / Min dotted lines & Band ──
+	const { globalMax, globalMin, bandValue, maxTraceName, minTraceName } = React.useMemo(() => {
+		let gMax = -Number.MAX_VALUE;
+		let gMin = Number.MAX_VALUE;
+		let maxName = '';
+		let minName = '';
+
+		data.forEach(trace => {
+			if (!trace.y || !trace.name) return;
+			const yArr = trace.y as number[];
+			yArr.forEach(val => {
+				if (typeof val === 'number') {
+					if (val > gMax) { gMax = val; maxName = String(trace.name); }
+					if (val < gMin) { gMin = val; minName = String(trace.name); }
+				}
+			});
+		});
+
+		const bValue = gMax > -Number.MAX_VALUE ? gMax - gMin : 0;
+		return {
+			globalMax: gMax > -Number.MAX_VALUE ? gMax : undefined,
+			globalMin: gMin < Number.MAX_VALUE ? gMin : undefined,
+			bandValue: bValue,
+			maxTraceName: maxName,
+			minTraceName: minName
+		};
+	}, [data]);
+
+	const bandShapes: Partial<Plotly.Shape>[] = React.useMemo(() => {
+		const shapes: Partial<Plotly.Shape>[] = [];
+		if (globalMax !== undefined) {
+			shapes.push({
+				type: 'line', xref: 'paper', yref: 'y',
+				x0: 0, x1: 1, y0: globalMax, y1: globalMax,
+				line: { color: isDarkMode ? '#EF4444' : '#DC2626', width: 1.5, dash: 'dot' }
+			});
+		}
+		if (globalMin !== undefined) {
+			shapes.push({
+				type: 'line', xref: 'paper', yref: 'y',
+				x0: 0, x1: 1, y0: globalMin, y1: globalMin,
+				line: { color: isDarkMode ? '#3B82F6' : '#2563EB', width: 1.5, dash: 'dot' }
+			});
+		}
+		return shapes;
+	}, [globalMax, globalMin, isDarkMode]);
+
+	const bandAnnotations: Partial<Plotly.Annotations>[] = React.useMemo(() => {
+		const annotations: Partial<Plotly.Annotations>[] = [];
+		if (globalMax !== undefined) {
+			annotations.push({
+				xref: 'paper', yref: 'y', x: 1.0, y: globalMax,
+				text: `Max: ${globalMax.toPrecision(5)}`,
+				showarrow: false,
+				font: { size: 10, color: isDarkMode ? '#EF4444' : '#DC2626' },
+				xanchor: 'right', yshift: 10
+			});
+		}
+		if (globalMin !== undefined) {
+			annotations.push({
+				xref: 'paper', yref: 'y', x: 1.0, y: globalMin,
+				text: `Min: ${globalMin.toPrecision(5)}`,
+				showarrow: false,
+				font: { size: 10, color: isDarkMode ? '#3B82F6' : '#2563EB' },
+				xanchor: 'right', yshift: -10
+			});
+		}
+		return annotations;
+	}, [globalMax, globalMin, isDarkMode]);
+
 	if (error) return <div style={{ padding: '20px', color: '#EF4444' }}>Error: {error}</div>;
 	if (!isLoaded || !loaded) {
 		return (
@@ -182,45 +252,84 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 	if (data.length === 0) return <div style={{ padding: '20px', textAlign: 'center', color: '#9CA3AF', fontSize: '14px', height: '290px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>No data available for the selected meters. Verify settings.</div>;
 
 	return (
-		<Plot
-			divId="dashboard-current-day-graph"
-			data={data}
-			layout={{
-				font: { family: 'Inter, sans-serif', color: isDarkMode ? '#8b949e' : '#6B7280' },
-				autosize: true,
-				paper_bgcolor: 'transparent',
-				plot_bgcolor: 'transparent',
-				margin: { l: 40, r: 20, t: 20, b: 40 },
-				xaxis: {
-					type: 'date',
-					automargin: true,
-					showgrid: false,
-					showline: false,
-					tickfont: { color: isDarkMode ? '#8b949e' : '#9CA3AF', size: 12 }
-				},
-				yaxis: {
-					range: yRange,
-					automargin: true,
-					gridcolor: isDarkMode ? '#21262d' : '#F3F4F6',
-					zeroline: false,
-					tickfont: { color: isDarkMode ? '#8b949e' : '#9CA3AF', size: 12 }
-				},
-				hovermode: 'x unified',
-				hoverlabel: {
-					bgcolor: isDarkMode ? '#161b22' : '#FFFFFF',
-					bordercolor: isDarkMode ? '#30363d' : 'transparent',
-					font: { family: 'Inter', size: 13, color: isDarkMode ? '#e6edf3' : '#111111' }
-				},
-				legend: {
-					orientation: 'h',
-					x: 0,
-					y: 1.1,
-					font: { color: isDarkMode ? '#e6edf3' : '#6B7280' }
-				}
-			}}
-			useResizeHandler
-			style={{ width: '100%', height: '290px' }}
-			config={{ responsive: true, displayModeBar: 'hover', scrollZoom: true }}
-		/>
+		<div style={{ position: 'relative', width: '100%', height: '290px' }}>
+			{/* Band info box */}
+			{globalMax !== undefined && globalMin !== undefined && (
+				<div style={{
+					position: 'absolute',
+					bottom: '6px',
+					left: '44px',
+					zIndex: 10,
+					display: 'flex',
+					gap: '12px',
+					alignItems: 'center',
+					padding: '4px 10px',
+					borderRadius: '8px',
+					background: isDarkMode ? 'rgba(22,27,34,0.85)' : 'rgba(255,255,255,0.9)',
+					border: isDarkMode ? '1px solid #30363d' : '1px solid #E5E7EB',
+					backdropFilter: 'blur(6px)',
+					fontFamily: 'Inter, sans-serif',
+					fontSize: '10px'
+				}}>
+					<span style={{ color: isDarkMode ? '#EF4444' : '#DC2626', fontWeight: 600 }}>
+						▲ Max: {globalMax.toPrecision(5)}
+					</span>
+					<span style={{ color: isDarkMode ? '#3B82F6' : '#2563EB', fontWeight: 600 }}>
+						▼ Min: {globalMin.toPrecision(5)}
+					</span>
+					<span style={{
+						padding: '2px 6px',
+						borderRadius: '4px',
+						background: isDarkMode ? 'rgba(139,92,246,0.15)' : 'rgba(99,102,241,0.1)',
+						color: isDarkMode ? '#A78BFA' : '#6366F1',
+						fontWeight: 700
+					}}>
+						Band: {bandValue.toPrecision(5)}
+					</span>
+				</div>
+			)}
+			<Plot
+				divId="dashboard-current-day-graph"
+				data={data}
+				layout={{
+					font: { family: 'Inter, sans-serif', color: isDarkMode ? '#8b949e' : '#6B7280' },
+					autosize: true,
+					paper_bgcolor: 'transparent',
+					plot_bgcolor: 'transparent',
+					margin: { l: 40, r: 20, t: 20, b: 56 },
+					shapes: bandShapes as any,
+					annotations: bandAnnotations as any,
+					xaxis: {
+						type: 'date',
+						automargin: true,
+						showgrid: false,
+						showline: false,
+						tickfont: { color: isDarkMode ? '#8b949e' : '#9CA3AF', size: 12 }
+					},
+					yaxis: {
+						range: yRange,
+						automargin: true,
+						gridcolor: isDarkMode ? '#21262d' : '#F3F4F6',
+						zeroline: false,
+						tickfont: { color: isDarkMode ? '#8b949e' : '#9CA3AF', size: 12 }
+					},
+					hovermode: 'x unified',
+					hoverlabel: {
+						bgcolor: isDarkMode ? '#161b22' : '#FFFFFF',
+						bordercolor: isDarkMode ? '#30363d' : 'transparent',
+						font: { family: 'Inter', size: 13, color: isDarkMode ? '#e6edf3' : '#111111' }
+					},
+					legend: {
+						orientation: 'h',
+						x: 0,
+						y: 1.1,
+						font: { color: isDarkMode ? '#e6edf3' : '#6B7280' }
+					}
+				}}
+				useResizeHandler
+				style={{ width: '100%', height: '100%' }}
+				config={{ responsive: true, displayModeBar: 'hover', scrollZoom: true }}
+			/>
+		</div>
 	);
 }

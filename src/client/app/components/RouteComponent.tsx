@@ -35,6 +35,7 @@ import ReportsPage from './admin/reports/ReportsPage';
 import ReportLogPage from './admin/reports/ReportLogPage';
 import MqttComponent from './admin/mqtt/MqttComponent';
 import AuthPage from './auth/AuthPage';
+import AccessManagement from './admin/access/AccessManagement';
 
 /**
  * @returns the router component Responsible for client side routing.
@@ -79,7 +80,8 @@ const router = createBrowserRouter([
 					{ path: 'visual-unit', element: <VisualUnitDetailComponent /> },
 					{ path: 'reports', element: <ReportsPage /> },
 					{ path: 'report-log', element: <ReportLogPage /> },
-					{ path: 'mqtt', element: <MqttComponent /> }
+					{ path: 'mqtt', element: <MqttComponent /> },
+					{ path: 'access', element: <AccessManagement /> }
 				]
 			},
 			{

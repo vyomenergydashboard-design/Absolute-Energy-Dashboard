@@ -627,18 +627,22 @@ main {
     overflow-y: visible;
     overflow-x: hidden;
     width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
     /* Ensure it fills the container */
 }
 
 .grid-item {
     display: grid;
-    gap: 24px;
-    grid-template-columns: repeat(3, minmax(0, 1fr)) 280px;
-    grid-template-rows: 115px 115px 360px;
+    gap: 20px;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(200px, 280px);
+    grid-template-rows: minmax(110px, auto) minmax(110px, auto) minmax(300px, 1fr);
     grid-template-areas: 
         "total load energy filter"
         "peak load energy filter"
         "consumption consumption consumption meter";
+    width: 100%;
+    box-sizing: border-box;
 }
 
 .meter-head {
@@ -658,6 +662,8 @@ main {
     flex-direction: column;
     justify-content: space-between;
     padding: 10px;
+    min-width: 0;
+    overflow: hidden;
 }
 
 .total-head-1 {
@@ -803,6 +809,7 @@ body.dark-mode .total-status span {
     border-radius: 20px;
     overflow: hidden;
     box-shadow: 0px 4px 24px rgba(0, 0, 0, 0.02);
+    min-width: 0;
 }
 
 .load-util {
@@ -870,6 +877,7 @@ body.dark-mode .total-status span {
     border-radius: 20px;
     overflow: hidden;
     box-shadow: 0px 4px 24px rgba(0, 0, 0, 0.02);
+    min-width: 0;
 }
 
 .energy-util {
@@ -1284,14 +1292,13 @@ body.dark-mode .device-count {
 /* PEAK DEMAND */
 
 .peak-demand {
-    /* display: flex; */
-    grid-area: peak;
-    background: #ffffff;
     grid-area: peak;
     background: #ffffff;
     border: 1px solid #E5E7EB;
     border-radius: 20px;
     box-shadow: 0px 4px 24px rgba(0, 0, 0, 0.02);
+    min-width: 0;
+    overflow: hidden;
 }
 
 .peak-head {
@@ -1372,10 +1379,10 @@ body.dark-mode .device-count {
 .energy-consumption-graph {
     grid-area: consumption;
     background: #ffffff;
-    grid-area: consumption;
-    background: #ffffff;
     border: 1px solid #E5E7EB;
     border-radius: 20px;
+    min-width: 0;
+    overflow: hidden;
     box-shadow: 0px 4px 24px rgba(0, 0, 0, 0.02);
 }
 
@@ -1531,7 +1538,7 @@ body.dark-mode .device-count {
 .grid-item {
     display: grid;
     gap: 18px;
-    padding-bottom: 24px;
+    /* padding-bottom: 24px; */
     grid-template-columns: 20% 24% 24% 27%;
     grid-template-rows: 115px 115px 360px;
     grid-template-areas:

@@ -1,6 +1,10 @@
 const express = require('express');
 const { getConnection } = require('../db');
 const { startMqttClient } = require('../mqttKwhFiltered');
+const jwt = require('jsonwebtoken');
+const secretToken = require('../config').secretToken;
+const User = require('../models/User');
+const UserSourceAccess = require('../models/UserSourceAccess');
 const router = express.Router();
 
 /* ─────────────────────────────────────────────
@@ -36,16 +40,41 @@ async function setActiveMqttSourceId(id) {
 }
 
 /* ─────────────────────────────────────────────
-   GET /api/mqtt — list ALL MQTT sources
+   GET /api/mqtt — list MQTT sources (RBAC-filtered)
+   Admin → all sources
+   Authenticated user → only sources they have access to
+   Unauthenticated → all sources (backward compat for public dashboards)
    ───────────────────────────────────────────── */
 router.get('/', async (req, res) => {
     try {
         const db = getConnection();
-        const sources = await db.any(
+        const allSources = await db.any(
             `SELECT * FROM mqtt_sources WHERE broker_url IS NOT NULL AND broker_url != '' ORDER BY id ASC`
         );
         const activeId = await getActiveMqttSourceId();
-        res.json({ sources, activeId });
+
+        // Check auth token for RBAC filtering
+        const token = req.headers.token || req.query.token;
+        if (token) {
+            try {
+                const decoded = jwt.verify(token, secretToken);
+                const userId = decoded.data;
+                const user = await User.getByID(userId, db);
+
+                if (user.role !== User.role.ADMIN) {
+                    // Non-admin: filter to only granted sources
+                    const allowedIds = await UserSourceAccess.getSourceIdsForUser(userId, db);
+                    const allowedSet = new Set(allowedIds);
+                    const filteredSources = allSources.filter(s => allowedSet.has(s.id));
+                    return res.json({ sources: filteredSources, activeId });
+                }
+            } catch (_) {
+                // Token invalid — fall through to return all (public behavior)
+            }
+        }
+
+        // Admin or unauthenticated — return all sources
+        res.json({ sources: allSources, activeId });
     } catch (error) {
         console.error('Error fetching MQTT sources:', error);
         res.status(500).send('Internal Server Error');
@@ -53,13 +82,38 @@ router.get('/', async (req, res) => {
 });
 
 /* ─────────────────────────────────────────────
-   GET /api/mqtt/active — get the currently active source
+   GET /api/mqtt/active — get the currently active source (RBAC-aware)
+   Non-admin users only see it if they have access to that source.
    ───────────────────────────────────────────── */
 router.get('/active', async (req, res) => {
     try {
         const db = getConnection();
         const activeId = await getActiveMqttSourceId();
         if (!activeId) return res.json(null);
+
+        // RBAC: check if the user has access to the active source
+        const token = req.headers.token || req.query.token;
+        if (token) {
+            try {
+                const decoded = jwt.verify(token, secretToken);
+                const userId = decoded.data;
+                const user = await User.getByID(userId, db);
+
+                if (user.role !== User.role.ADMIN) {
+                    const allowedIds = await UserSourceAccess.getSourceIdsForUser(userId, db);
+                    if (!allowedIds.includes(activeId)) {
+                        // User doesn't have access to the active source — return their first allowed source instead
+                        if (allowedIds.length > 0) {
+                            const fallback = await db.oneOrNone(`SELECT * FROM mqtt_sources WHERE id = $1`, [allowedIds[0]]);
+                            return res.json(fallback);
+                        }
+                        return res.json(null);
+                    }
+                }
+            } catch (_) {
+                // Invalid token — fall through to default behavior
+            }
+        }
 
         const source = await db.oneOrNone(
             `SELECT * FROM mqtt_sources WHERE id = $1`,

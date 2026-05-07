@@ -12,6 +12,7 @@ const { log } = require('../log');
 const { getConnection } = require('../db');
 const { credentialsRequestValidationMiddleware } = require('./authenticator');
 const { sendLoginNotification } = require('../services/loginMailer');
+const UserSourceAccess = require('../models/UserSourceAccess');
 
 const router = express.Router();
 
@@ -55,7 +56,18 @@ router.post('/', credentialsRequestValidationMiddleware, async (req, res) => {
 			}
 			if (isValid) {
 				const token = jwt.sign({ data: user.id }, secretToken, { expiresIn: 86400 });
-				res.json({ token: token, username: user.username, role: user.role });
+
+				// RBAC: fetch user's allowed MQTT source IDs
+				let allowedSourceIds = [];
+				if (user.role === 'admin') {
+					// Admin sees all sources
+					const allSources = await conn.any(`SELECT id FROM mqtt_sources WHERE broker_url IS NOT NULL AND broker_url != ''`);
+					allowedSourceIds = allSources.map(r => r.id);
+				} else {
+					allowedSourceIds = await UserSourceAccess.getSourceIdsForUser(user.id, conn);
+				}
+
+				res.json({ token: token, username: user.username, role: user.role, note: user.note || '', image: user.image || '', email: user.email || '', allowedSourceIds: allowedSourceIds });
 				// Send login notification email (non-blocking)
 				const clientIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown';
 				sendLoginNotification(user.username, user.role, clientIp, new Date()).catch(() => {});

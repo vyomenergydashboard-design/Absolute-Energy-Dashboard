@@ -87,6 +87,7 @@ export interface User {
 	password?: string;
 	note: string;
 	image?: string;
+	allowedSourceIds?: number[];
 }
 
 /**
@@ -97,7 +98,9 @@ export enum UserRole {
 	ADMIN = 'admin',
 	CSV = 'csv',
 	EXPORT = 'export',
-	OBVIUS = 'obvius'
+	OBVIUS = 'obvius',
+	VIEWER = 'viewer',
+	MANAGER = 'manager'
 }
 
 export enum TrueFalseType {

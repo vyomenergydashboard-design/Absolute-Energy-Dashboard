@@ -5,11 +5,13 @@ import { CircularProgressbar } from 'react-circular-progressbar';
 import 'react-circular-progressbar/dist/styles.css';
 import * as React from 'react';
 import { useAppDispatch, useAppSelector } from '../redux/reduxHooks';
-import { selectAllMeters, metersApi } from '../redux/api/metersApi';
+import { selectActiveSourceMeters, metersApi } from '../redux/api/metersApi';
 import { useDashboardSettings } from '../hooks/useDashboardSettings';
 import { getDeviceFromIdentifier } from '../utils/meterUtils';
 import { MeterData } from '../types/redux/meters';
 import { selectTheme, selectSelectedDeviceId, setSelectedDeviceId } from '../redux/slices/appStateSlice';
+import { selectAllowedSourceIds, selectIsAdmin, selectIsLoggedIn } from '../redux/slices/currentUserSlice';
+import { getToken } from '../utils/token';
 
 interface DeviceGroupProps {
 	device: string;
@@ -84,7 +86,7 @@ export default function DashboardComponents() {
 	// Ensure meters are fetched
 	metersApi.useGetMetersQuery();
 
-	const allMeters = useAppSelector(selectAllMeters);
+	const activeSourceMeters = useAppSelector(selectActiveSourceMeters);
 	const { settings, isLoaded } = useDashboardSettings();
 	const sidebarCollapsed = useAppSelector(state => state.appState.sidebarCollapsed);
 	const theme = useAppSelector(selectTheme);
@@ -94,27 +96,54 @@ export default function DashboardComponents() {
 	const [mqttSources, setMqttSources] = React.useState<MqttSourceInfo[]>([]);
 	const [activeSourceId, setActiveSourceId] = React.useState<number | null>(null);
 	const selectedDevice = useAppSelector(selectSelectedDeviceId);
+	const allowedSourceIds = useAppSelector(selectAllowedSourceIds);
+	const isAdmin = useAppSelector(selectIsAdmin);
+	const isLoggedIn = useAppSelector(selectIsLoggedIn);
 
 	const setSelectedDevice = (id: string | null) => {
 		dispatch(setSelectedDeviceId(id));
 	};
 
-	// Fetch MQTT sources and active source ID
+	// Fetch MQTT sources and active source ID (RBAC-filtered)
 	React.useEffect(() => {
 		const fetchMqttContext = async () => {
 			try {
-				const mqttRes = await fetch('/api/mqtt');
+				const token = getToken();
+				const headers: Record<string, string> = {};
+				if (token) headers['token'] = token;
+
+				// Logged-in non-admin with zero grants = no source access at all
+				if (isLoggedIn && !isAdmin && allowedSourceIds.length === 0) {
+					setMqttSources([]);
+					setActiveSourceId(null);
+					return;
+				}
+
+				const mqttRes = await fetch('/api/mqtt', { headers });
 				if (mqttRes.ok) {
 					const data = await mqttRes.json();
-					setMqttSources(data.sources || []);
-					setActiveSourceId(data.activeId);
+					let sources: MqttSourceInfo[] = data.sources || [];
+
+					// Defense-in-depth: client-side filter by allowedSourceIds for non-admin
+					if (isLoggedIn && !isAdmin && allowedSourceIds.length > 0) {
+						const allowedSet = new Set(allowedSourceIds);
+						sources = sources.filter(s => allowedSet.has(s.id));
+					}
+
+					setMqttSources(sources);
+					// If user only has access to one source, auto-select it
+					if (!isAdmin && sources.length === 1) {
+						setActiveSourceId(sources[0].id);
+					} else {
+						setActiveSourceId(data.activeId);
+					}
 				}
 			} catch (err) {
 				console.error('Error fetching MQTT context', err);
 			}
 		};
 		fetchMqttContext();
-	}, []);
+	}, [isAdmin, isLoggedIn, allowedSourceIds]);
 
 	const handleSwitchSource = async (id: number) => {
 		try {
@@ -203,19 +232,16 @@ export default function DashboardComponents() {
 	}, [sidebarCollapsed]);
 
 	const filteredMeters = React.useMemo(() => {
-		if (!allMeters) return [];
-		let meters = allMeters.filter(m => m.enabled);
-		// Filter by active MQTT source using mqttSourceId on each meter
-		if (activeSourceId !== null) {
-			meters = meters.filter(m => m.mqttSourceId === activeSourceId);
-		}
+		if (!activeSourceMeters) return [];
+		let meters = activeSourceMeters;
+		
 		// If meter status meters are configured in settings, filter to those
 		if (settings.meterStatusMeterIds.length > 0) {
 			const statusSet = new Set(settings.meterStatusMeterIds);
 			meters = meters.filter(m => statusSet.has(m.id));
 		}
 		return meters.slice(0, 1000); // Limit to 1000 for performance
-	}, [allMeters, settings.meterStatusMeterIds, activeSourceId]);
+	}, [activeSourceMeters, settings.meterStatusMeterIds]);
 
 	const [expandedDevices, setExpandedDevices] = React.useState<Record<string, boolean>>({});
 
@@ -265,10 +291,10 @@ export default function DashboardComponents() {
 		} else if (settings.dashboardMeterIds.length > 0) {
 			meterIds = settings.dashboardMeterIds;
 		}
-		if (meterIds.length === 0 || !allMeters || allMeters.length === 0) return 'Energy Consumption';
+		if (meterIds.length === 0 || !activeSourceMeters || activeSourceMeters.length === 0) return 'Energy Consumption';
 
 		const idSet = new Set(meterIds);
-		const names = allMeters
+		const names = activeSourceMeters
 			.filter(m => idSet.has(m.id))
 			.map(m => (m.identifier || m.name || '').toLowerCase());
 		const combined = names.join(' ');
@@ -296,7 +322,7 @@ export default function DashboardComponents() {
 		if (hasKvar) return 'Reactive Power (kVAR)';
 
 		return 'Energy Consumption';
-	}, [selectedDevice, settings.customDashboardDevices, settings.dashboardMeterIds, allMeters]);
+	}, [selectedDevice, settings.customDashboardDevices, settings.dashboardMeterIds, activeSourceMeters]);
 
 	const isTotalKwhMapped = selectedDevice && (customDevice 
 		? !!customDevice.totalKwhMeterId 

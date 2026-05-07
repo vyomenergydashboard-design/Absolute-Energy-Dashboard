@@ -180,7 +180,9 @@ User.role = Object.freeze({
 	ADMIN: 'admin',
 	CSV: 'csv',
 	EXPORT: 'export',
-	OBVIUS: 'obvius'
+	OBVIUS: 'obvius',
+	VIEWER: 'viewer',
+	MANAGER: 'manager'
 });
 
 module.exports = User;

@@ -37,6 +37,7 @@ const dbConfigRoutes = require('./routes/dbConfig');
 const savedReportsRoutes = require('./routes/savedReports');
 const dashboard = require('./routes/dashboard');
 const auth = require('./routes/auth');
+const access = require('./routes/access');
 
 // Limit the rate of overall requests to OED
 // Note that the rate limit may make the automatic test return the value of 429. In that case, the limiters below need to be increased.
@@ -147,6 +148,7 @@ app.use('/api/mqtt', mqttRoutes);
 app.use('/api/db-config', dbConfigRoutes);
 app.use('/api/saved-reports', savedReportsRoutes);
 app.use('/api/dashboard', dashboard);
+app.use('/api/access', access);
 app.use(express.static(path.join(__dirname, '..', 'client', 'public')));
 
 const router = express.Router();

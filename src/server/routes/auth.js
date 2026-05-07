@@ -11,6 +11,7 @@ const validate = require('jsonschema').validate;
 const { log } = require('../log');
 const { getConnection } = require('../db');
 const { credentialsRequestValidationMiddleware } = require('./authenticator');
+const UserSourceAccess = require('../models/UserSourceAccess');
 
 const router = express.Router();
 
@@ -56,6 +57,7 @@ router.post('/signup', async (req, res) => {
 			token: token, 
 			username: newUser.username, 
 			role: newUser.role,
+			allowedSourceIds: [],
 			message: 'Registration successful'
 		});
 	} catch (err) {
@@ -91,7 +93,17 @@ router.post('/login', credentialsRequestValidationMiddleware, async (req, res) =
 		const isValid = await bcrypt.compare(req.body.password, user.passwordHash);
 		if (isValid) {
 			const token = jwt.sign({ data: user.id }, secretToken, { expiresIn: 86400 });
-			res.json({ token: token, username: user.username, role: user.role });
+
+			// RBAC: fetch user's allowed MQTT source IDs
+			let allowedSourceIds = [];
+			if (user.role === 'admin') {
+				const allSources = await conn.any(`SELECT id FROM mqtt_sources WHERE broker_url IS NOT NULL AND broker_url != ''`);
+				allowedSourceIds = allSources.map(r => r.id);
+			} else {
+				allowedSourceIds = await UserSourceAccess.getSourceIdsForUser(user.id, conn);
+			}
+
+			res.json({ token: token, username: user.username, role: user.role, allowedSourceIds: allowedSourceIds });
 		} else {
 			res.status(401).json({ message: 'Invalid credentials' });
 		}

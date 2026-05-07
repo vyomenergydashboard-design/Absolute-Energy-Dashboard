@@ -68,6 +68,8 @@ export default function AppLayout(props: LayoutProps) {
 						display: 'flex',
 						flexDirection: 'column',
 						flexGrow: 1,
+						// justifyContent: 'center',
+						marginTop: '8px',
 						overflowY: 'auto',
 						overflowX: 'hidden',
 						height: '100%'

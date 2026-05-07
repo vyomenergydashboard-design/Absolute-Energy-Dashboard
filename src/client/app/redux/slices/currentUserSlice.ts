@@ -40,7 +40,14 @@ export const currentUserSlice = createSlice({
 			.addMatcher(authApi.endpoints.login.matchFulfilled,
 				(state, { payload }) => {
 					// User has logged in update state, and write to local storage
-					state.profile = { username: payload.username, role: payload.role, note: payload.note, email: payload.email };
+					state.profile = {
+						username: payload.username,
+						role: payload.role,
+						note: payload.note,
+						email: payload.email,
+						image: payload.image,
+						allowedSourceIds: payload.allowedSourceIds || []
+					};
 					state.token = payload.token;
 					setToken(state.token);
 				});
@@ -57,6 +64,9 @@ export const currentUserSlice = createSlice({
 			const userRole = currentUserSlice.getSelectors().selectCurrentUserRole(state);
 			return Boolean(isAdmin || (userRole && userRole === desiredRole));
 
+		},
+		selectAllowedSourceIds: (state): number[] => {
+			return state.profile?.allowedSourceIds || [];
 		}
 	}
 });
@@ -67,7 +77,8 @@ export const {
 	selectIsAdmin,
 	selectHasRolePermissions,
 	selectCurrentUserProfile,
-	selectIsLoggedIn
+	selectIsLoggedIn,
+	selectAllowedSourceIds
 } = currentUserSlice.selectors;
 
 export const {
