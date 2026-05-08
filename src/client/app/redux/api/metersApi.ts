@@ -119,10 +119,12 @@ export const selectActiveMqttSourceId = createSelector(
 // AND that the current user has RBAC access to.
 // - Admin or unauthenticated: returns meters for the active source (or all if no source).
 // - Non-admin authenticated user: additionally filters by their allowedSourceIds.
+const EMPTY_ARRAY: number[] = [];
+
 export const selectActiveSourceMeters = createSelector(
 	selectAllMeters,
 	selectActiveMqttSourceId,
-	(state: RootState) => state.currentUser.profile?.allowedSourceIds || [],
+	(state: RootState) => state.currentUser.profile?.allowedSourceIds || EMPTY_ARRAY,
 	(state: RootState) => state.currentUser.profile?.role,
 	(allMeters, activeSourceId, allowedSourceIds, userRole) => {
 		// Only consider meters that are enabled

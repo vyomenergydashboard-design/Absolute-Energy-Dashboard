@@ -59,6 +59,8 @@ export interface MeterData {
 	maxError: number;
 	disableChecks: DisableChecksType;
 	mqttSourceId: number | null;
+	topic?: string;
+	metric_name?: string;
 }
 
 export interface MeterDataByID extends Record<number, MeterData> { }

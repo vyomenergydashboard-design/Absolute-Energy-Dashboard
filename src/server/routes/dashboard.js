@@ -63,7 +63,26 @@ router.get('/stats', async (req, res) => {
         const totalKwh = totalKwhRow && totalKwhRow.total ? parseFloat(totalKwhRow.total) : 0;
 
         // Total kVAh query
-        let kvahQuery = kwhQuery.replace(/ILIKE '%kwh%'/gi, "ILIKE '%kvah%'");
+        let kvahQuery = `
+            SELECT SUM(latest.reading) as total
+            FROM (
+                SELECT DISTINCT ON (r.meter_id) r.reading
+                FROM readings r
+                JOIN meters m ON r.meter_id = m.id
+                JOIN units u ON m.unit_id = u.id
+                WHERE u.name ILIKE '%kvah%' {METER_FILTER} ${sourceFilter}
+                ORDER BY r.meter_id, r.start_timestamp DESC
+            ) latest;
+        `;
+        let kvahMeterFilter = 'AND 1=0'; // Default to nothing unless meters are specified
+        if (req.query.kvahMeters) {
+            const kvahMeterIds = req.query.kvahMeters.split(',').map(id => parseInt(id, 10)).filter(id => !isNaN(id));
+            if (kvahMeterIds.length > 0) {
+                kvahMeterFilter = `AND r.meter_id IN (${kvahMeterIds.join(',')})`;
+            }
+        }
+        kvahQuery = kvahQuery.replace('{METER_FILTER}', kvahMeterFilter);
+
         const totalKvahRow = await db.oneOrNone(kvahQuery);
         const totalKvah = totalKvahRow && totalKvahRow.total ? parseFloat(totalKvahRow.total) : 0;
 
@@ -204,12 +223,16 @@ router.get('/stats', async (req, res) => {
         
         res.json({
             totalKwh: totalKwh.toFixed(2),
+            totalKvah: totalKvah.toFixed(2),
             currentDemand: currentDemand.toFixed(2),
             demandTrend: demandTrend, // 'up' or 'down'
             loadUtil: loadUtil.toFixed(1),
             energyBudget: energyBudget.toFixed(1),
             powerFactor: powerFactor.toFixed(3),
-            latestTs: demandRow ? demandRow.latest_ts : null
+            latestTs: demandRow ? demandRow.latest_ts : null,
+            monthlyConsumption: monthlyConsumption.toFixed(2),
+            energyBudgetKwh: energyBudgetKwh,
+            energyRate: energyRate
         });
     } catch (e) {
         console.error("Dashboard stats error: ", e);

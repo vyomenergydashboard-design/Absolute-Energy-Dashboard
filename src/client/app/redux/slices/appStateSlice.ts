@@ -37,7 +37,7 @@ const defaultState: AppState = {
 	chartLinkHideOptions: false,
 	languageManuallySet: false,
 	refreshingReadings: false,
-	theme: 'light',
+	theme: 'dark',
 	sidebarCollapsed: false,
 	selectedDeviceId: null
 };

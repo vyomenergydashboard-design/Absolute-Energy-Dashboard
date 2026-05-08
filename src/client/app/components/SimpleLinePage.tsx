@@ -34,9 +34,10 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 	const { settings, isLoaded } = useDashboardSettings();
 
 	const chartColors = React.useMemo(() => isDarkMode
-		? ['#00f2ea', '#FF007F', '#FFCC00', '#5E5CE6', '#10B981']
-		: COLORS, [isDarkMode]);
+		? ['#00F2EA', '#EC4899', '#A855F7', '#A3E635', '#F59E0B', '#F97316']
+		: ['#06B6D4', '#DB2777', '#9333EA', '#65A30D', '#D97706', '#EA580C'], [isDarkMode]);
 	const [rawData, setRawData] = React.useState<{ meter: any, readings: any[] }[]>([]);
+	const [hoveredTraceIndex, setHoveredTraceIndex] = React.useState<number | null>(null);
 
 	// Initial data load effect
 	React.useEffect(() => {
@@ -109,9 +110,6 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 			const x: string[] = [];
 			const y: number[] = [];
 			const days = settings.dashboardGraphDays || 1;
-			// Build a local-time threshold string for comparison.
-			// Timestamps from the API are timezone-agnostic local times (e.g. "2026-04-18T18:30:00")
-			// so we must compare against a local time string, NOT UTC.
 			const now = new Date();
 			const thresholdDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days + 1);
 			const thresholdStr = thresholdDate.getFullYear().toString().padStart(4, '0') + '-' +
@@ -122,9 +120,6 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 				const timestamp = r.e ?? r.end_timestamp ?? r.endTimestamp;
 				const reading = r.r ?? r.reading;
 				if (timestamp != null && reading != null) {
-					// The timestamp is already a timezone-agnostic local time string
-					// from the server's patched moment.toJSON (format: "YYYY-MM-DDTHH:mm:ss").
-					// Pass it directly to Plotly to avoid UTC re-interpretation.
 					const tsStr = String(timestamp);
 					if (tsStr >= thresholdStr) {
 						x.push(tsStr);
@@ -134,16 +129,10 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 			});
 
 			return {
-				x,
-				y,
+				x, y,
 				type: 'scatter',
 				mode: 'lines',
-				line: {
-					shape: 'spline',
-					smoothing: 1,
-					width: 2,
-					color: chartColors[i % chartColors.length]
-				},
+				line: { shape: 'spline', smoothing: 1, width: 2, color: chartColors[i % chartColors.length] },
 				fill: 'tozeroy',
 				fillcolor: chartColors[i % chartColors.length] + '1A',
 				name: meter.name
@@ -204,14 +193,14 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 			shapes.push({
 				type: 'line', xref: 'paper', yref: 'y',
 				x0: 0, x1: 1, y0: globalMax, y1: globalMax,
-				line: { color: isDarkMode ? '#EF4444' : '#DC2626', width: 1.5, dash: 'dot' }
+				line: { color: isDarkMode ? '#FF3366' : '#DC2626', width: 2, dash: 'dot' }
 			});
 		}
 		if (globalMin !== undefined) {
 			shapes.push({
 				type: 'line', xref: 'paper', yref: 'y',
 				x0: 0, x1: 1, y0: globalMin, y1: globalMin,
-				line: { color: isDarkMode ? '#3B82F6' : '#2563EB', width: 1.5, dash: 'dot' }
+				line: { color: isDarkMode ? '#00F2EA' : '#2563EB', width: 2, dash: 'dot' }
 			});
 		}
 		return shapes;
@@ -224,7 +213,7 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 				xref: 'paper', yref: 'y', x: 1.0, y: globalMax,
 				text: `Max: ${globalMax.toPrecision(5)}`,
 				showarrow: false,
-				font: { size: 10, color: isDarkMode ? '#EF4444' : '#DC2626' },
+				font: { size: 10, color: isDarkMode ? '#FF3366' : '#DC2626' },
 				xanchor: 'right', yshift: 10
 			});
 		}
@@ -233,7 +222,7 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 				xref: 'paper', yref: 'y', x: 1.0, y: globalMin,
 				text: `Min: ${globalMin.toPrecision(5)}`,
 				showarrow: false,
-				font: { size: 10, color: isDarkMode ? '#3B82F6' : '#2563EB' },
+				font: { size: 10, color: isDarkMode ? '#00F2EA' : '#2563EB' },
 				xanchor: 'right', yshift: -10
 			});
 		}
@@ -271,10 +260,10 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 					fontFamily: 'Inter, sans-serif',
 					fontSize: '10px'
 				}}>
-					<span style={{ color: isDarkMode ? '#EF4444' : '#DC2626', fontWeight: 600 }}>
+					<span style={{ color: isDarkMode ? '#FF3366' : '#DC2626', fontWeight: 600, textShadow: isDarkMode ? '0 0 10px rgba(255, 51, 102, 0.4)' : undefined }}>
 						▲ Max: {globalMax.toPrecision(5)}
 					</span>
-					<span style={{ color: isDarkMode ? '#3B82F6' : '#2563EB', fontWeight: 600 }}>
+					<span style={{ color: isDarkMode ? '#00F2EA' : '#2563EB', fontWeight: 600, textShadow: isDarkMode ? '0 0 10px rgba(0, 242, 234, 0.4)' : undefined }}>
 						▼ Min: {globalMin.toPrecision(5)}
 					</span>
 					<span style={{
@@ -290,7 +279,10 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 			)}
 			<Plot
 				divId="dashboard-current-day-graph"
-				data={data}
+				data={data.map((trace, i) => ({
+					...trace,
+					opacity: hoveredTraceIndex === null || hoveredTraceIndex === i ? 1 : 0.4
+				}))}
 				layout={{
 					font: { family: 'Inter, sans-serif', color: isDarkMode ? '#8b949e' : '#6B7280' },
 					autosize: true,
@@ -313,7 +305,7 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 						zeroline: false,
 						tickfont: { color: isDarkMode ? '#8b949e' : '#9CA3AF', size: 12 }
 					},
-					hovermode: 'x unified',
+					hovermode: 'closest',
 					hoverlabel: {
 						bgcolor: isDarkMode ? '#161b22' : '#FFFFFF',
 						bordercolor: isDarkMode ? '#30363d' : 'transparent',
@@ -326,6 +318,12 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 						font: { color: isDarkMode ? '#e6edf3' : '#6B7280' }
 					}
 				}}
+				onHover={(e: any) => {
+					if (e.points && e.points.length > 0) {
+						setHoveredTraceIndex(e.points[0].curveNumber);
+					}
+				}}
+				onUnhover={() => setHoveredTraceIndex(null)}
 				useResizeHandler
 				style={{ width: '100%', height: '100%' }}
 				config={{ responsive: true, displayModeBar: 'hover', scrollZoom: true }}

@@ -1034,6 +1034,9 @@ function DashboardSettingsSection() {
 											peakDemandMeterId: null,
 											powerFactorMeterId: null,
 											energyMeterId: null,
+											totalKvahMeterId: null,
+											energyBudgetKwh: null,
+											energyRate: null,
 											energyConsumptionMeterIds: []
 										};
 										updateSettings({ customDashboardDevices: newDevices });
@@ -1152,6 +1155,43 @@ function DashboardSettingsSection() {
 										noOptionsMessage={() => device.name ? `No meters for ${device.name}` : 'Select a device first'}
 									/>
 								</div>
+								<div>
+									<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Total Apparent Energy (kVAh) Meter</Label>
+									<Select<MeterOption, false>
+										placeholder="Select meter..."
+										options={deviceMeterOptions}
+										value={meterOptions.find(o => o.value === device.totalKvahMeterId) || null}
+										onChange={v => {
+											const newDevices = [...(settings.customDashboardDevices || [])];
+											newDevices[index] = { ...newDevices[index], totalKvahMeterId: v ? v.value : null };
+											updateSettings({ customDashboardDevices: newDevices });
+											setSaved(false);
+										}}
+										styles={dashboardSelectStyles as any}
+										menuPortalTarget={document.body}
+										menuPosition="fixed"
+										isClearable
+										noOptionsMessage={() => device.name ? `No meters for ${device.name}` : 'Select a device first'}
+									/>
+								</div>
+								<div>
+									<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Energy Budget Limit (kWh)</Label>
+									<Input type="number" bsSize="sm" placeholder="e.g. 15000" value={device.energyBudgetKwh || ''} onChange={e => {
+										const newDevices = [...(settings.customDashboardDevices || [])];
+										newDevices[index] = { ...newDevices[index], energyBudgetKwh: parseFloat(e.target.value) || null };
+										updateSettings({ customDashboardDevices: newDevices });
+										setSaved(false);
+									}} />
+								</div>
+								<div>
+									<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Energy Rate (₹/unit)</Label>
+									<Input type="number" step="0.01" bsSize="sm" placeholder="e.g. 7.76" value={device.energyRate || ''} onChange={e => {
+										const newDevices = [...(settings.customDashboardDevices || [])];
+										newDevices[index] = { ...newDevices[index], energyRate: parseFloat(e.target.value) || null };
+										updateSettings({ customDashboardDevices: newDevices });
+										setSaved(false);
+									}} />
+								</div>
 							</div>
 						</div>
 					</div>
@@ -1167,6 +1207,9 @@ function DashboardSettingsSection() {
 							peakDemandMeterId: null,
 							powerFactorMeterId: null,
 							energyMeterId: null,
+							totalKvahMeterId: null,
+							energyBudgetKwh: null,
+							energyRate: null,
 							energyConsumptionMeterIds: []
 						}]
 					});

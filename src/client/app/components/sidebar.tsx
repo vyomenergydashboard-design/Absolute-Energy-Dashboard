@@ -47,16 +47,17 @@ export default function Sidebar() {
 		<div className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
 			
 			{/* Brand Logo Section */}
-			<div style={{ padding: collapsed ? '0px 8px 16px' : '0px 12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderBottom: '1px solid var(--sidebar-border, rgba(255,255,255,0.05))', marginBottom: '16px' }}>
+			<div style={{ padding: collapsed ? '0px 8px 16px' : '0px 12px 16px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', borderBottom: 'none', marginBottom: '16px' }}>
 				{!collapsed ? (
-					<div style={{padding: '2px 12px', borderRadius: '8px', display: 'flex', justifyContent: 'center', width: '100%' }}>
-						<img src={logoSrc} alt="Site Logo" style={{ width: '100%', maxWidth: '180px', height: 'auto', objectFit: 'contain' }} />
+					<div style={{padding: '2px 12px', borderRadius: '8px', display: 'flex', justifyContent: 'center', width: '100%', marginBottom: '16px' }}>
+						<img src={logoSrc} alt="Site Logo" style={{ width: '100%', maxWidth: '180px', height: 'auto', objectFit: 'contain', filter: 'drop-shadow(0 0 12px rgba(6,182,212,0.6)) brightness(1.2)' }} />
 					</div>
 				) : (
-					<div style={{ width: '36px', height: '36px', borderRadius: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '4px', overflow: 'hidden' }}>
-						<img src={logoSrc} alt="Logo" style={{ width: 'auto', height: '100%', objectFit: 'cover', objectPosition: 'left center' }} />
+					<div style={{ width: '36px', height: '36px', borderRadius: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '4px', overflow: 'hidden', marginBottom: '16px' }}>
+						<img src={logoSrc} alt="Logo" style={{ width: 'auto', height: '100%', objectFit: 'cover', objectPosition: 'left center', filter: 'drop-shadow(0 0 12px rgba(6,182,212,0.6)) brightness(1.2)' }} />
 					</div>
 				)}
+				<div className="wave-divider"></div>
 			</div>
 			<div className="profile">
 				<div className="profile-main-info">

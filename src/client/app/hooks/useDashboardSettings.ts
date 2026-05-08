@@ -32,6 +32,9 @@ export interface CustomDashboardDevice {
 	peakDemandMeterId?: number | null;
 	powerFactorMeterId?: number | null;
 	energyMeterId?: number | null;
+	totalKvahMeterId?: number | null;
+	energyBudgetKwh?: number | null;
+	energyRate?: number | null;
 	energyConsumptionMeterIds?: number[];
 }
 

@@ -118,50 +118,24 @@ export default function Nav({ style }: { style?: React.CSSProperties }) {
 	};
 
 	return (
-		<div style={{ ...style, display: 'flex', flexDirection: 'column', gap: '20px', width: '100%' }}>
-			{/* Top Header Box */}
-			<div className="dashboard-header" style={{ width: '100%', margin: 0, border: theme === 'dark' ? '1px solid #30363d' : '1px solid #E5E7EB', borderRadius: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-				<div className="nav-left" style={{ display: 'flex', alignItems: 'center', gap: 0 }}>
-					<LogoComponent height={40} url='/Vyom 5.0 logo art.png' />
-					<div className="nav-greetings" style={{ flexDirection: 'column', marginBottom: 0, justifyContent: 'center' }}>
-						<h2 style={{ fontSize: '16px', fontWeight: 'bold', color: theme === 'dark' ? '#1C90B3' : '#2B3674', margin: 0 }}>Energy Dashboard</h2>
-						<h1 style={{ fontSize: '14px', color: theme === 'dark' ? '#8b949e' : '#1F2937', margin: 0, fontWeight: 500, paddingLeft: '2px' }}>-by Absolute Motion</h1>
-					</div>
-				</div>
-				<div className="nav-right" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-					<button className="theme-mode" style={{ cursor: 'pointer', border: theme === 'dark' ? '1px solid #30363d' : '1px solid #E5E7EB', background: 'transparent' }} onClick={handleThemeToggle}>
-						<span className="material-symbols-rounded" style={{ fontSize: '20px' }}>
-							{theme === 'light' ? 'sunny' : 'dark_mode'}
-						</span>
-						<span>{theme === 'light' ? 'Light Mode' : 'Dark Mode'}</span>
-					</button>
-					
-					<div style={{ display: 'flex', alignItems: 'center', gap: '14px', paddingRight: '12px' }}>
-						<button className="notification" style={{ cursor: 'pointer', border: theme === 'dark' ? '1px solid #30363d' : '1px solid #E5E7EB', background: 'transparent' }} onClick={() => setNotificationOpen(true)}>
-							<span className="material-symbols-rounded">notifications</span>
-						</button>
-
-						<div style={{ 
-							display: 'flex', alignItems: 'center', gap: '6px', background: 'transparent'
-						}}>
-							<span className="material-symbols-rounded" style={{ fontSize: '20px', color: theme === 'dark' ? '#00f2ea' : '#5E5CE6' }}>
-								factory
-							</span>
-							<span style={{ fontSize: '15px', fontWeight: 600, color: theme === 'dark' ? '#e6edf3' : '#374151', letterSpacing: '-0.2px' }}>
-								Industry 4.0
-							</span>
-						</div>
-					</div>
-				</div>
-			</div>
-
-			{/* Sub-Header Row */}
-			<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', width: '100%', padding: '35px 8px 10px' }}>
+		<div style={{ ...style, display: 'flex', flexDirection: 'column', gap: '0px', width: '100%' }}>
+			{/* Sub-Header Row — page title + controls inline */}
+			<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', padding: '0 8px 10px' }}>
 				<div className="nav-greetings" style={{ flexDirection: 'column', marginBottom: 0 }}>
 					<h2 style={{ fontSize: '26px', fontWeight: '700', color: theme === 'dark' ? '#00F2EA' : '#2B3674', margin: 0, lineHeight: 1.2 }}>{getPageTitle()}</h2>
-					<h1 style={{ fontSize: '16px', color: theme === 'dark' ? '#D1D5DB' : '#6B7280', margin: 0, marginTop: '4px', fontWeight: 400 }}>{currentDate}</h1>
+					<h1 style={{ fontSize: '14px', color: theme === 'dark' ? '#8892b0' : '#6B7280', margin: 0, marginTop: '3px', fontWeight: 400 }}>{currentDate}</h1>
 				</div>
-
+				<div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+					<button className="theme-mode" style={{ cursor: 'pointer', border: theme === 'dark' ? '1px solid rgba(255,255,255,0.1)' : '1px solid #E5E7EB', background: 'transparent', color: theme === 'dark' ? '#8892b0' : '#64748b' }} onClick={handleThemeToggle}>
+						<span className="material-symbols-rounded" style={{ fontSize: '18px' }}>
+							{theme === 'light' ? 'sunny' : 'dark_mode'}
+						</span>
+						<span style={{ fontSize: '13px' }}>{theme === 'light' ? 'Light' : 'Dark'}</span>
+					</button>
+					<button className="notification" style={{ cursor: 'pointer', border: theme === 'dark' ? '1px solid rgba(255,255,255,0.1)' : '1px solid #E5E7EB', background: 'transparent', color: theme === 'dark' ? '#8892b0' : '#64748b' }} onClick={() => setNotificationOpen(true)}>
+						<span className="material-symbols-rounded" style={{ fontSize: '20px' }}>notifications</span>
+					</button>
+				</div>
 			</div>
 
 			{/* Notification Side Menu Overlays */}
