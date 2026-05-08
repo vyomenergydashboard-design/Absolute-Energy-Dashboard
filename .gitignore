@@ -58,8 +58,8 @@ data.json
 *.diff
 *.patch
 
-!src/server/sql/global_settings/create_global_settings_table.sql
-!src/server/sql/mqtt/create_mqtt_sources_table.sql
+# Allow all SQL files inside src/server/sql to be tracked
+!src/server/sql/**/*.sql
 
 # nohup.out is created when working inside the remote container with Visual Studio Code.
 nohup.out
