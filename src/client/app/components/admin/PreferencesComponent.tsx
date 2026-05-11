@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { cloneDeep, isEqual } from 'lodash';
-import * as moment from 'moment';
+import moment from 'moment';
 import * as React from 'react';
 import { FormattedMessage } from 'react-intl';
 import { Button, Input, FormFeedback, FormGroup, Label, Col, Row } from 'reactstrap';
@@ -527,7 +527,7 @@ const dashboardSelectStyles: StylesConfig<any, any> = {
 		fontSize: '14px',
 		backgroundColor: 'var(--card-bg, #fff)'
 	}),
-	option: (base, state) => ({
+	option: (base: any, state: any) => ({
 		...base,
 		fontSize: '13px',
 		backgroundColor: state.isSelected ? 'var(--accent-color, #6366f1)' : state.isFocused ? 'rgba(59, 91, 254, 0.1)' : 'var(--card-bg, #fff)',
@@ -1026,15 +1026,24 @@ function DashboardSettingsSection() {
 									onChange={v => {
 										const newDevices = [...(settings.customDashboardDevices || [])];
 										const newName = v ? v.value : '';
-										// When device changes, clear existing meter selections since they belong to old device
+										// Auto-detect meters for the newly selected device
+										const dm = (allMeters || []).filter(m => m.enabled && getDevice(m.identifier) === newName);
+										const findM = (pats: RegExp[]): number | null => { for (const m of dm) { const id = (m.identifier || '').toLowerCase(); if (pats.some(p => p.test(id))) return m.id; } return null; };
+										// kVAh first so its identifiers are excluded from kWh matching
+										const autoKvah = newName ? findM([/kvah/i, /apparent.*energy/i]) : null;
+										// kWh: avoid matching kvah meters - only match if identifier does NOT contain kvah
+										const autoKwh = newName ? (dm.find(m => { const id = (m.identifier||'').toLowerCase(); return !id.includes('kvah') && (/kwh_import/i.test(id) || /kwh/i.test(id) || /energy_import/i.test(id)); })?.id ?? null) : null;
+										// Demand: kW standalone (not kWh), or explicit demand/active_power
+										const autoDemand = newName ? (dm.find(m => { const id = (m.identifier||'').toLowerCase(); return !id.includes('kwh') && !id.includes('kvah') && (/(?:[/_])kw(?:[/_]|$)/i.test(id) || /demand/i.test(id) || /active.*power/i.test(id)); })?.id ?? null) : null;
+										const autoPf = newName ? findM([/(?:[/_])pf(?:[/_]|$)/i, /power.?factor/i]) : null;
 										newDevices[index] = {
 											...newDevices[index],
 											name: newName,
-											totalKwhMeterId: null,
-											peakDemandMeterId: null,
-											powerFactorMeterId: null,
-											energyMeterId: null,
-											totalKvahMeterId: null,
+											totalKwhMeterId: autoKwh,
+											peakDemandMeterId: autoDemand,
+											powerFactorMeterId: autoPf,
+											energyMeterId: autoKwh,
+											totalKvahMeterId: autoKvah,
 											energyBudgetKwh: null,
 											energyRate: null,
 											energyConsumptionMeterIds: []
@@ -1058,9 +1067,29 @@ function DashboardSettingsSection() {
 									setSaved(false);
 								}} />
 							</div>
+							{/* Re-detect banner */}
+							{device.name && (
+								<div style={{ padding: '10px 12px', background: 'rgba(99,102,241,0.07)', borderRadius: '8px', border: '1px dashed #6366f1', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+									<div>
+										<p style={{ margin: 0, fontSize: '12px', fontWeight: 600, color: '#6366f1' }}>⚡ Meters auto-detected from identifier patterns</p>
+										<p style={{ margin: '2px 0 0', fontSize: '11px', color: 'var(--text-label, #6B7280)' }}>kWh, kVAh, Demand, PF &amp; Energy meters are matched automatically. You can still override any below. Only <strong>Energy Consumption (graph)</strong>, <strong>Budget</strong> and <strong>Rate</strong> need manual input.</p>
+									</div>
+									<Button size="sm" color="primary" outline onClick={() => {
+										const dm2 = (allMeters || []).filter(m => m.enabled && getDevice(m.identifier) === device.name);
+										const findM2 = (pats: RegExp[]): number | null => { for (const m of dm2) { const id = (m.identifier || '').toLowerCase(); if (pats.some(p => p.test(id))) return m.id; } return null; };
+										const nd = [...(settings.customDashboardDevices || [])];
+										const aKvah = findM2([/kvah/i, /apparent.*energy/i]);
+										const aKwh = dm2.find(m => { const id=(m.identifier||'').toLowerCase(); return !id.includes('kvah') && (/kwh_import/i.test(id)||/kwh/i.test(id)||/energy_import/i.test(id)); })?.id ?? null;
+										const aDemand = dm2.find(m => { const id=(m.identifier||'').toLowerCase(); return !id.includes('kwh')&&!id.includes('kvah')&&(/(?:[/_])kw(?:[/_]|$)/i.test(id)||/demand/i.test(id)||/active.*power/i.test(id)); })?.id ?? null;
+										const aPf = findM2([/(?:[/_])pf(?:[/_]|$)/i, /power.?factor/i]);
+										nd[index] = { ...nd[index], totalKwhMeterId: aKwh ?? nd[index].totalKwhMeterId, totalKvahMeterId: aKvah ?? nd[index].totalKvahMeterId, peakDemandMeterId: aDemand ?? nd[index].peakDemandMeterId, powerFactorMeterId: aPf ?? nd[index].powerFactorMeterId, energyMeterId: aKwh ?? nd[index].energyMeterId };
+										updateSettings({ customDashboardDevices: nd }); setSaved(false);
+									}}>Re-detect</Button>
+								</div>
+							)}
 							<div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: '12px' }}>
 								<div>
-									<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Total kWh Usage Meter</Label>
+									<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Total kWh Usage Meter <span style={{ fontStyle: 'italic', color: '#9CA3AF' }}>(auto-detected)</span></Label>
 									<Select<MeterOption, false>
 										placeholder="Select meter..."
 										options={deviceMeterOptions}
@@ -1079,7 +1108,7 @@ function DashboardSettingsSection() {
 									/>
 								</div>
 								<div>
-									<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Peak Demand Meter</Label>
+									<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Peak Demand Meter <span style={{ fontStyle: 'italic', color: '#9CA3AF' }}>(auto-detected)</span></Label>
 									<Select<MeterOption, false>
 										placeholder="Select meter..."
 										options={deviceMeterOptions}
@@ -1098,7 +1127,7 @@ function DashboardSettingsSection() {
 									/>
 								</div>
 								<div>
-									<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Power Factor Meter</Label>
+									<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Power Factor Meter <span style={{ fontStyle: 'italic', color: '#9CA3AF' }}>(auto-detected)</span></Label>
 									<Select<MeterOption, false>
 										placeholder="Select meter..."
 										options={deviceMeterOptions}
@@ -1117,7 +1146,7 @@ function DashboardSettingsSection() {
 									/>
 								</div>
 								<div>
-									<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Energy Meter</Label>
+									<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Energy Meter <span style={{ fontStyle: 'italic', color: '#9CA3AF' }}>(auto-detected)</span></Label>
 									<Select<MeterOption, false>
 										placeholder="Select meter..."
 										options={deviceMeterOptions}
@@ -1136,7 +1165,26 @@ function DashboardSettingsSection() {
 									/>
 								</div>
 								<div>
-									<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Energy Consumption Meter</Label>
+									<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Total Apparent Energy (kVAh) Meter <span style={{ fontStyle: 'italic', color: '#9CA3AF' }}>(auto-detected)</span></Label>
+									<Select<MeterOption, false>
+										placeholder="Select meter..."
+										options={deviceMeterOptions}
+										value={meterOptions.find(o => o.value === device.totalKvahMeterId) || null}
+										onChange={v => {
+											const newDevices = [...(settings.customDashboardDevices || [])];
+											newDevices[index] = { ...newDevices[index], totalKvahMeterId: v ? v.value : null };
+											updateSettings({ customDashboardDevices: newDevices });
+											setSaved(false);
+										}}
+										styles={dashboardSelectStyles as any}
+										menuPortalTarget={document.body}
+										menuPosition="fixed"
+										isClearable
+										noOptionsMessage={() => device.name ? `No meters for ${device.name}` : 'Select a device first'}
+									/>
+								</div>
+								<div>
+									<Label style={{ fontSize: '11px', color: '#6366f1', fontWeight: 600, marginBottom: '4px' }}>Energy Consumption Meter (graph) <span style={{ fontStyle: 'italic', fontWeight: 400, color: '#9CA3AF' }}>— manual, fixed unit</span></Label>
 									<Select<MeterOption, true>
 										isMulti
 										placeholder="Select meters..."
@@ -1156,26 +1204,7 @@ function DashboardSettingsSection() {
 									/>
 								</div>
 								<div>
-									<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Total Apparent Energy (kVAh) Meter</Label>
-									<Select<MeterOption, false>
-										placeholder="Select meter..."
-										options={deviceMeterOptions}
-										value={meterOptions.find(o => o.value === device.totalKvahMeterId) || null}
-										onChange={v => {
-											const newDevices = [...(settings.customDashboardDevices || [])];
-											newDevices[index] = { ...newDevices[index], totalKvahMeterId: v ? v.value : null };
-											updateSettings({ customDashboardDevices: newDevices });
-											setSaved(false);
-										}}
-										styles={dashboardSelectStyles as any}
-										menuPortalTarget={document.body}
-										menuPosition="fixed"
-										isClearable
-										noOptionsMessage={() => device.name ? `No meters for ${device.name}` : 'Select a device first'}
-									/>
-								</div>
-								<div>
-									<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Energy Budget Limit (kWh)</Label>
+									<Label style={{ fontSize: '11px', color: '#6366f1', fontWeight: 600, marginBottom: '4px' }}>Energy Budget Limit (kWh) <span style={{ fontStyle: 'italic', fontWeight: 400, color: '#9CA3AF' }}>— manual</span></Label>
 									<Input type="number" bsSize="sm" placeholder="e.g. 15000" value={device.energyBudgetKwh || ''} onChange={e => {
 										const newDevices = [...(settings.customDashboardDevices || [])];
 										newDevices[index] = { ...newDevices[index], energyBudgetKwh: parseFloat(e.target.value) || null };
@@ -1184,7 +1213,7 @@ function DashboardSettingsSection() {
 									}} />
 								</div>
 								<div>
-									<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Energy Rate (₹/unit)</Label>
+									<Label style={{ fontSize: '11px', color: '#6366f1', fontWeight: 600, marginBottom: '4px' }}>Energy Rate (₹/unit) <span style={{ fontStyle: 'italic', fontWeight: 400, color: '#9CA3AF' }}>— manual</span></Label>
 									<Input type="number" step="0.01" bsSize="sm" placeholder="e.g. 7.76" value={device.energyRate || ''} onChange={e => {
 										const newDevices = [...(settings.customDashboardDevices || [])];
 										newDevices[index] = { ...newDevices[index], energyRate: parseFloat(e.target.value) || null };

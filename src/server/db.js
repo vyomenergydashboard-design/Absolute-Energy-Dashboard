@@ -5,7 +5,7 @@
 /* Provides database access for the application. */
 
 const config = require('./config');
-const { getDB, stopDB } = require('./models/database');
+const { getDB, stopDB, pgp, sqlFile } = require('./models/database');
 
 // Global database connection manager.
 let connmanager = {
@@ -71,5 +71,4 @@ function swapConnection(newConfig, newConnection) {
 	}
 }
 
-module.exports = { getConnection, dropConnection, swapConnection };
-
+module.exports = { getConnection, dropConnection, swapConnection, pgp, sqlFile };

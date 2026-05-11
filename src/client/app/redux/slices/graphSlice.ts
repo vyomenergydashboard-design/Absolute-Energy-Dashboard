@@ -4,7 +4,7 @@
 
 import { PayloadAction, createSlice } from '@reduxjs/toolkit';
 import { cloneDeep } from 'lodash';
-import * as moment from 'moment';
+import moment from 'moment';
 import { TimeInterval } from '../../../../common/TimeInterval';
 import {
 	clearGraphHistory, historyStepBack,

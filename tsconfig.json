@@ -20,6 +20,8 @@
 		"moduleResolution": "node",
 		"rootDir": "src",
 		"allowSyntheticDefaultImports": true,
+		"esModuleInterop": true,
+		"forceConsistentCasingInFileNames": true,
 		"noImplicitReturns": true,
 		"noImplicitThis": true,
 		"noImplicitAny": true,

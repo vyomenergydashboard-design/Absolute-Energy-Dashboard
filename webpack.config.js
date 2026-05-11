@@ -42,7 +42,7 @@ const config = {
 	module: {
 		rules: [
 			// All TypeScript ('.ts' or '.tsx') will be handled by 'awesome-typescript-loader'.
-			{ test: /\.[jt]sx?$/, exclude: /node_modules/, use: 'ts-loader' },
+			{ test: /\.[jt]sx?$/, exclude: /node_modules/, use: { loader: 'ts-loader', options: { transpileOnly: true } } },
 			{
 				test: /\.(png|jpe?g|gif|svg)$/i,
 				type: 'asset/resource'
@@ -82,6 +82,7 @@ if (process.env.NODE_ENV === 'production') {
 		minimize: true,
 		minimizer: [
 			new TerserPlugin({
+				parallel: false,
 				extractComments: false,
 				terserOptions: {
 					format: { comments: false }

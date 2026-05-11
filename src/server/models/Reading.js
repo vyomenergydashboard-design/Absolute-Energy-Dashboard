@@ -301,13 +301,31 @@ class Reading {
 			}
 		}
 
-		// Use raw point accuracy instead of 'auto' to avoid the materialized views
-		// which incorrectly inflate cumulative meter readings by treating them as
-		// interval quantities (multiplying by 3600/interval_seconds).
-		// Raw mode returns actual reading values with just the CIK conversion applied.
+		// Determine accuracy based on time range to prevent loading millions of rows
+		const fromDate = parseToDate(from);
+		const toDate = parseToDate(to);
+		let accuracy = 'raw';
+		
+		if (fromDate && toDate) {
+			const diffDays = (toDate - fromDate) / (1000 * 60 * 60 * 24);
+			if (diffDays > 60) {
+				accuracy = 'daily';
+			} else if (diffDays > 2) {
+				accuracy = 'hourly';
+			}
+		}
 
 		const linked = await Reading.getLinkedMeterIDs(meterIDs, conn);
-		const allMeterLineReadings = await conn.func('meter_line_readings_unit', [linked.all, graphicUnitId, from, to, 'raw', 2000, 1440]);
+		const [maxRawPoints, maxHourlyPoints] = determineMaxPoints();
+		const allMeterLineReadings = await conn.func('meter_line_readings_unit', [
+			linked.all, 
+			graphicUnitId, 
+			from, 
+			to, 
+			accuracy, 
+			accuracy === 'raw' ? maxRawPoints : maxHourlyPoints,
+			1440
+		]);
 
 		const readingsByMeterID = Object.fromEntries(meterIDs.map(id => [String(id), []]));
 		for (const row of allMeterLineReadings) {

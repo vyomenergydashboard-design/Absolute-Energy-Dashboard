@@ -3,7 +3,7 @@ import * as React from 'react';
 import Plot from 'react-plotly.js';
 import 'plotly.js-dist-min';
 import { getDashboardSettings } from '../hooks/useDashboardSettings';
-import * as moment from 'moment';
+import moment from 'moment';
 import { useAppSelector } from '../redux/reduxHooks';
 import { selectActiveSourceMeters } from '../redux/api/metersApi';
 import { selectTheme } from '../redux/slices/appStateSlice';

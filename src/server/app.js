@@ -176,8 +176,12 @@ const { ensureConversionsExist } = require('./services/graph/initializeConversio
 	try {
 		const conn = getConnection();
 		await ensureConversionsExist(conn);
+
+		// Start optimized background tasks (View refreshes, etc.)
+		const scheduler = require('./services/backgroundScheduler');
+		scheduler.start();
 	} catch (error) {
-		log.error('Error initializing conversions on startup:', error);
+		log.error('Error initializing background services on startup:', error);
 		// Don't crash the app if this fails
 	}
 })();

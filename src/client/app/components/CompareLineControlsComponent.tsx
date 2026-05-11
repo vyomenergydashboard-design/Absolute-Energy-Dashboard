@@ -14,7 +14,7 @@ import DateRangePicker from '@wojtekmaj/react-daterange-picker';
 import { dateRangeToTimeInterval, timeIntervalToDateRange } from '../utils/dateRangeCompatibility';
 import { selectSelectedLanguage } from '../redux/slices/appStateSlice';
 import { Value } from '@wojtekmaj/react-daterange-picker/dist/cjs/shared/types';
-import * as moment from 'moment';
+import moment from 'moment';
 import { TimeInterval } from '../../../common/TimeInterval';
 import TooltipMarkerComponent from './TooltipMarkerComponent';
 import { useTranslate } from '../redux/componentHooks';

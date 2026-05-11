@@ -12,6 +12,8 @@ const { getConnection } = require('../db');
 const Reading = require('../models/Reading');
 const { TimeInterval } = require('../../common/TimeInterval');
 const moment = require('moment');
+const { lineCache, barCache } = require('../util/graphCache');
+
 
 function validateMeterLineReadingsParams(params) {
 	const validParams = {
@@ -73,10 +75,16 @@ function formatReadingRow(readingRow) {
  * @returns {Promise<object<int, array<{reading_rate: number, start_timestamp: }>>>}
  */
 async function meterLineReadings(meterIDs, graphicUnitId, timeInterval) {
+	const cacheKey = lineCache.generateKey('meter', { meterIDs, graphicUnitId, timeInterval });
+	const cached = lineCache.get(cacheKey);
+	if (cached) return cached;
+
 	const conn = getConnection();
-	console.log(meterIDs);
 	const rawReadings = await Reading.getMeterLineReadings(meterIDs, graphicUnitId, timeInterval.startTimestamp, timeInterval.endTimestamp, conn);
-	return mapValues(rawReadings, readingsForMeter => readingsForMeter.map(formatReadingRow));
+	const result = mapValues(rawReadings, readingsForMeter => readingsForMeter.map(formatReadingRow));
+	
+	lineCache.set(cacheKey, result);
+	return result;
 }
 
 function validateGroupLineReadingsParams(params) {
@@ -104,9 +112,16 @@ function validateGroupLineReadingsParams(params) {
  * @returns {Promise<object<int, array<{reading_rate: number, start_timestamp: }>>>}
  */
 async function groupLineReadings(groupIDs, graphicUnitId, timeInterval) {
+	const cacheKey = lineCache.generateKey('group', { groupIDs, graphicUnitId, timeInterval });
+	const cached = lineCache.get(cacheKey);
+	if (cached) return cached;
+
 	const conn = getConnection();
 	const rawReadings = await Reading.getGroupLineReadings(groupIDs, graphicUnitId, timeInterval.startTimestamp, timeInterval.endTimestamp, conn);
-	return mapValues(rawReadings, readingsForGroup => readingsForGroup.map(formatReadingRow));
+	const result = mapValues(rawReadings, readingsForGroup => readingsForGroup.map(formatReadingRow));
+	
+	lineCache.set(cacheKey, result);
+	return result;
 }
 
 function validateMeterBarReadingsParams(params) {
@@ -167,10 +182,17 @@ function formatBarReadingRow(readingRow) {
  * @returns {Promise<object<int, array<{reading_rate: number: number. end_timestamp: number} in sorted order
  */
 async function meterBarReadings(meterIDs, graphicUnitId, barWidthDays, timeInterval) {
+	const cacheKey = barCache.generateKey('meter', { meterIDs, graphicUnitId, barWidthDays, timeInterval });
+	const cached = barCache.get(cacheKey);
+	if (cached) return cached;
+
 	const conn = getConnection();
 	const rawReadings = await Reading.getMeterBarReadings(
 		meterIDs, graphicUnitId, timeInterval.startTimestamp, timeInterval.endTimestamp, barWidthDays, conn);
-	return mapValues(rawReadings, readingsForMeter => readingsForMeter.map(formatBarReadingRow));
+	const result = mapValues(rawReadings, readingsForMeter => readingsForMeter.map(formatBarReadingRow));
+	
+	barCache.set(cacheKey, result);
+	return result;
 }
 
 function validateGroupBarReadingsParams(params) {

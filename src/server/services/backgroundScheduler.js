@@ -1,0 +1,80 @@
+const { log } = require('../log');
+const { getConnection } = require('../db');
+const Reading = require('../models/Reading');
+const { refreshAllReadingViews } = require('./refreshAllReadingViews');
+
+/**
+ * Optimized Background Scheduler
+ * Manages periodic database tasks with staggered intervals and overlap prevention.
+ */
+class BackgroundScheduler {
+    constructor() {
+        this.hourlyTimer = null;
+        this.dailyTimer = null;
+        this.isRefreshingHourly = false;
+        this.isRefreshingDaily = false;
+        
+        // Intervals (configurable via env if needed)
+        this.HOURLY_INTERVAL = 15 * 60 * 1000; // 15 minutes
+        this.DAILY_INTERVAL = 60 * 60 * 1000;  // 1 hour
+    }
+
+    start() {
+        log.info('Background Scheduler: Starting optimized periodic tasks...');
+        
+        // Run once immediately (staggered)
+        setTimeout(() => this.refreshHourly(), 1000);
+        setTimeout(() => this.refreshDaily(), 5000);
+
+        // Schedule periodic runs
+        this.hourlyTimer = setInterval(() => this.refreshHourly(), this.HOURLY_INTERVAL);
+        this.dailyTimer = setInterval(() => this.refreshDaily(), this.DAILY_INTERVAL);
+    }
+
+    stop() {
+        if (this.hourlyTimer) clearInterval(this.hourlyTimer);
+        if (this.dailyTimer) clearInterval(this.dailyTimer);
+        log.info('Background Scheduler: Stopped.');
+    }
+
+    async refreshHourly() {
+        if (this.isRefreshingHourly) {
+            log.warn('Background Scheduler: Hourly refresh already in progress, skipping.');
+            return;
+        }
+
+        this.isRefreshingHourly = true;
+        try {
+            const conn = getConnection();
+            log.info('[Scheduler] Refreshing Hourly Materialized Views...');
+            await Reading.refreshHourlyReadings(conn);
+            log.info('[Scheduler] Hourly Materialized Views Refreshed.');
+        } catch (err) {
+            log.error('[Scheduler] Hourly Refresh Error:', err);
+        } finally {
+            this.isRefreshingHourly = false;
+        }
+    }
+
+    async refreshDaily() {
+        if (this.isRefreshingDaily) {
+            log.warn('Background Scheduler: Daily refresh already in progress, skipping.');
+            return;
+        }
+
+        this.isRefreshingDaily = true;
+        try {
+            const conn = getConnection();
+            log.info('[Scheduler] Refreshing Daily Materialized Views...');
+            await Reading.refreshDailyReadings(conn);
+            log.info('[Scheduler] Daily Materialized Views Refreshed.');
+        } catch (err) {
+            log.error('[Scheduler] Daily Refresh Error:', err);
+        } finally {
+            this.isRefreshingDaily = false;
+        }
+    }
+}
+
+const scheduler = new BackgroundScheduler();
+module.exports = scheduler;

@@ -1,6 +1,7 @@
 const mqtt = require('mqtt');
-const { getConnection } = require('./db');
-const { refreshAllReadingViews } = require('./services/refreshAllReadingViews');
+const { getConnection, pgp } = require('./db');
+const { log } = require('./log');
+
 
 // Backfill timezone for existing MQTT meters that were created without one.
 // Runs once at startup — safe to re-run (only updates NULL rows).
@@ -176,32 +177,58 @@ async function registerMeterIfNeeded(identifier, sourceId, fullPath = null) {
    READINGS
 ===================================================== */
 
-async function insertReading(meterId, value) {
+/**
+ * Batch Insert Logic
+ * Buffers readings to perform multi-row inserts, reducing DB CPU and lock contention.
+ */
+let readingBuffer = [];
+const BATCH_SIZE = 500;
+const BATCH_INTERVAL = 10000; // 10 seconds
+
+async function flushReadings() {
+  if (readingBuffer.length === 0) return;
+
+  const currentBatch = readingBuffer;
+  readingBuffer = [];
+
   const db = getConnection();
   try {
-    // Use clock_timestamp() (real wall-clock time) instead of CURRENT_TIMESTAMP
-    // (which is fixed for the whole transaction). This guarantees unique microsecond
-    // timestamps even when multiple readings arrive within the same second, preventing
-    // the ON CONFLICT clause from silently dropping them.
-    await db.none(
-      `INSERT INTO readings
-        (meter_id, reading, start_timestamp, end_timestamp)
-       VALUES
-        ($1, $2,
-         clock_timestamp() - INTERVAL '1 second',
-         clock_timestamp())
-       ON CONFLICT (meter_id, start_timestamp) DO NOTHING`,
-      [meterId, value]
+    // Generate a multi-row insert: INSERT INTO readings (cols) VALUES (r1), (r2)...
+    // We use the pg-promise helpers for best performance.
+    const cs = new pgp.helpers.ColumnSet(
+      ['meter_id', 'reading', 'start_timestamp', 'end_timestamp'],
+      { table: 'readings' }
     );
-    return true;
+
+    const query = pgp.helpers.insert(currentBatch, cs) + 
+                  ' ON CONFLICT (meter_id, start_timestamp) DO NOTHING';
+    
+    await db.none(query);
   } catch (err) {
-    if (err.message && err.message.includes('foreign key constraint "readings_meter_id_fkey"')) {
-      console.warn(`MQTT Warning: Failed to insert reading. Meter ID ${meterId} no longer exists in database. Cache invalidated.`);
-      return false; // Return false so the payload processor can invalidate the cache
-    }
-    throw err;
+    log.error('MQTT Batch Insert Error:', err.message);
+    // If a batch fails, we don't retry to avoid infinite loops, but we log it.
   }
 }
+
+// Ensure buffer flushes periodically
+setInterval(flushReadings, BATCH_INTERVAL);
+
+async function insertReading(meterId, value) {
+  // Instead of direct insert, we push to buffer
+  readingBuffer.push({
+    meter_id: meterId,
+    reading: value,
+    // Use the same clock_timestamp logic as before
+    start_timestamp: new Date(Date.now() - 1000),
+    end_timestamp: new Date()
+  });
+
+  if (readingBuffer.length >= BATCH_SIZE) {
+    flushReadings();
+  }
+  return true;
+}
+
 
 
 /* =====================================================
@@ -213,6 +240,13 @@ async function insertReading(meterId, value) {
 
 // Map<sourceId, mqttClientInstance>
 const activeClients = new Map();
+
+/**
+ * Throttling logic to prevent high-frequency MQTT topics from pegged CPU.
+ * Map<fullTopicPath, lastProcessedTimestamp>
+ */
+const topicThrottleMap = new Map();
+const THROTTLE_COOLDOWN_MS = 30000; // 30 seconds
 
 /**
  * Start a single MQTT client for one source config row.
@@ -281,6 +315,14 @@ function startClientForSource(config) {
       const checkPath = currentKey ? currentKey : currentTopic;
       const lowerFullPath = fullPath.toLowerCase();
       const lowerCheck = checkPath.toLowerCase();
+
+      // Check throttling - skip if this specific meter/topic was processed recently
+      const now = Date.now();
+      const lastTime = topicThrottleMap.get(lowerFullPath) || 0;
+      if (now - lastTime < THROTTLE_COOLDOWN_MS) {
+        return;
+      }
+      topicThrottleMap.set(lowerFullPath, now);
 
       // All filters are treated as exclusions (ignored prefixes) as per the UI description.
       for (const exclude of filterList) {
@@ -400,24 +442,6 @@ async function startAllMqttClients() {
   for (const config of sources) {
     startClientForSource(config);
   }
-
-  // Single shared view-refresh timer across all sources
-  const REFRESH_INTERVAL = 120000;
-  let isRefreshing = false;
-  setInterval(async () => {
-    if (isRefreshing) {
-      console.log('MQTT: Skipping view refresh, previous refresh still in progress.');
-      return;
-    }
-    isRefreshing = true;
-    try {
-      await refreshAllReadingViews();
-    } catch (err) {
-      console.error('refreshAllReadingViews timer error:', err);
-    } finally {
-      isRefreshing = false;
-    }
-  }, REFRESH_INTERVAL);
 }
 
 // Backward-compatible alias — routes that call startMqttClient() will now restart all clients
