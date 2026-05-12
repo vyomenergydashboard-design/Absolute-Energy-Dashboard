@@ -273,7 +273,7 @@ class Reading {
 	 * @param conn the connection to use.
 	 * @returns {Promise<object<int, array<{reading_rate: number, start_timestamp: }>>>}
 	 */
-	static async getMeterLineReadings(meterIDs, graphicUnitId, fromTimestamp = null, toTimestamp = null, conn) {
+	static async getMeterLineReadings(meterIDs, graphicUnitId, fromTimestamp = null, toTimestamp = null, conn, pointAccuracy = 'auto') {
 		// Normalize timestamps so a same-day range returns data for the whole day
 		let from = fromTimestamp || '-infinity';
 		let to = toTimestamp || 'infinity';
@@ -317,13 +317,16 @@ class Reading {
 
 		const linked = await Reading.getLinkedMeterIDs(meterIDs, conn);
 		const [maxRawPoints, maxHourlyPoints] = determineMaxPoints();
+		
+		const finalAccuracy = (pointAccuracy && pointAccuracy !== 'auto') ? pointAccuracy : accuracy;
+
 		const allMeterLineReadings = await conn.func('meter_line_readings_unit', [
 			linked.all, 
 			graphicUnitId, 
 			from, 
 			to, 
-			accuracy, 
-			accuracy === 'raw' ? maxRawPoints : maxHourlyPoints,
+			finalAccuracy, 
+			finalAccuracy === 'raw' ? maxRawPoints : maxHourlyPoints,
 			1440
 		]);
 

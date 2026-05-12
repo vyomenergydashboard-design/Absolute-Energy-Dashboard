@@ -74,7 +74,8 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 		async function load() {
 			try {
 				const days = settings.dashboardGraphDays || 1;
-				const startTime = moment().subtract(days, 'days').format();
+				// Use UTC so the interval matches the DB's UTC-stored timestamps
+				const startTime = moment.utc().subtract(days, 'days').toISOString();
 				const timeInterval = `${startTime}_`;
 
 				const results = await Promise.allSettled(
@@ -110,19 +111,16 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 			const x: string[] = [];
 			const y: number[] = [];
 			const days = settings.dashboardGraphDays || 1;
-			const now = new Date();
-			const thresholdDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days + 1);
-			const thresholdStr = thresholdDate.getFullYear().toString().padStart(4, '0') + '-' +
-				(thresholdDate.getMonth() + 1).toString().padStart(2, '0') + '-' +
-				thresholdDate.getDate().toString().padStart(2, '0') + 'T00:00:00';
+			// Threshold in UTC to match DB-stored timestamps
+			const thresholdMs = Date.now() - days * 24 * 60 * 60 * 1000;
 
 			readings.forEach((r: any) => {
 				const timestamp = r.e ?? r.end_timestamp ?? r.endTimestamp;
 				const reading = r.r ?? r.reading;
 				if (timestamp != null && reading != null) {
-					const tsStr = String(timestamp);
-					if (tsStr >= thresholdStr) {
-						x.push(tsStr);
+					const tsMs = new Date(String(timestamp)).getTime();
+					if (!isNaN(tsMs) && tsMs >= thresholdMs) {
+						x.push(new Date(tsMs).toISOString());
 						y.push(Number(reading));
 					}
 				}

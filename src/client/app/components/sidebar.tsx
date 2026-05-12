@@ -109,9 +109,9 @@ export default function Sidebar() {
 					<>
 						<div className="nav-section-label" style={{ marginTop: '16px' }}>ADMIN</div>
 
-						<Link to="/maps" className={`nav-item ${isActive('/maps')}`} title="Maps">
+						<Link to="/geotag" className={`nav-item ${isActive('/geotag')}`} title="Geotag">
 							<span className="material-symbols-rounded">map</span>
-							{!collapsed && <span>Maps</span>}
+							{!collapsed && <span>Geotag</span>}
 						</Link>
 
 						<Link to="/users" className={`nav-item ${isActive('/users')}`} title="Users">

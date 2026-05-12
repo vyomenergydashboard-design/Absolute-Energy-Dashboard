@@ -7,7 +7,9 @@ import { RouterProvider, createBrowserRouter } from 'react-router-dom';
 
 import MapCalibrationContainer from '../containers/maps/MapCalibrationContainer';
 import MapsDetailContainer from '../containers/maps/MapsDetailContainer';
+import GeotagPage from './maps/GeotagPage';
 import { useAppSelector } from '../redux/reduxHooks';
+
 import LocaleTranslationData from '../translations/data';
 
 import AppLayout from './AppLayout';
@@ -69,7 +71,7 @@ const router = createBrowserRouter([
 				children: [
 					{ path: 'admin', element: <AdminComponent /> },
 					{ path: 'calibration', element: <MapCalibrationContainer /> },
-					{ path: 'maps', element: <MapsDetailContainer /> },
+					{ path: 'geotag', element: <GeotagPage /> },
 					{ path: 'users', element: <UsersDetailComponent /> },
 					{ path: 'logmsg', element: <LogMsgComponent /> },
 					{ path: 'reports', element: <ReportsPage /> },

@@ -23,11 +23,10 @@ const defaultState: GraphState = {
 	selectedAreaUnit: AreaUnitType.none,
 	lastAddedMeterOrGroup: undefined,
 	initialXAxisRange: TimeInterval.unbounded(),
-	// Default to today. Crucially, OED's DatePicker library strips UTC offsets using a custom `toUTC` offset.
-	// We MUST initialize with exactly the string representation of Local Today injected into UTC,
-	// so that when the library runs `toISOString().slice(0, -1)` it extracts the unadulterated "YYYY-MM-DD".
-	// Evaluating `.utc()` prior to stripping time can cause international dateline drift backwards to "yesterday".
-	queryTimeInterval: new TimeInterval(moment.utc(moment().format('YYYY-MM-DD')), moment.utc()),
+	// Default to today's LOCAL midnight so the query window matches wall-clock time.
+	// moment.utc("YYYY-MM-DD") would give midnight UTC = 05:30 AM IST, cutting off
+	// readings from 00:00–05:30 IST. moment().startOf('day') gives local midnight.
+	queryTimeInterval: new TimeInterval(moment().startOf('day'), moment()),
 	rangeSliderInterval: TimeInterval.unbounded(),
 	duration: moment.duration(1, 'day'),
 	comparePeriod: ComparePeriod.Week,

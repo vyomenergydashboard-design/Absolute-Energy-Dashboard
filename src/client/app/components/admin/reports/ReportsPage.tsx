@@ -791,7 +791,7 @@ export default function ReportsPage() {
 								<td>{reportData.kvahData?.end > 0 ? reportData.kvahData.end.toLocaleString('en-IN', { maximumFractionDigits: 3 }) : '--'}</td>
 								<td>{reportData.lagData?.end > 0 ? reportData.lagData.end.toLocaleString('en-IN', { maximumFractionDigits: 3 }) : '--'}</td>
 								<td>{reportData.leadData?.end > 0 ? reportData.leadData.end.toLocaleString('en-IN', { maximumFractionDigits: 3 }) : '--'}</td>
-								<td style={{ textAlign: 'center' }}>
+								<td rowSpan={8} style={{ verticalAlign: 'middle', textAlign: 'center', background: '#fff' }}>
 									{reportData.actualKwMd > 0 ? reportData.actualKwMd.toLocaleString('en-IN', { maximumFractionDigits: 3 }) : '0.000'}
 								</td>
 								<td rowSpan={8} style={{ verticalAlign: 'middle', textAlign: 'center', background: '#fff' }}>
@@ -804,7 +804,6 @@ export default function ReportsPage() {
 								<td>{reportData.kvahData?.start > 0 ? reportData.kvahData.start.toLocaleString('en-IN', { maximumFractionDigits: 3 }) : '--'}</td>
 								<td>{reportData.lagData?.start > 0 ? reportData.lagData.start.toLocaleString('en-IN', { maximumFractionDigits: 3 }) : '--'}</td>
 								<td>{reportData.leadData?.start > 0 ? reportData.leadData.start.toLocaleString('en-IN', { maximumFractionDigits: 3 }) : '--'}</td>
-								<td style={{ textAlign: 'center' }}>0.000</td>
 							</tr>
 							<tr>
 								<td>Difference</td>
@@ -812,7 +811,6 @@ export default function ReportsPage() {
 								<td>{reportData.fetchedKvah > 0 ? reportData.fetchedKvah.toLocaleString('en-IN', { maximumFractionDigits: 3 }) : '0.000'}</td>
 								<td>{reportData.fetchedLag > 0 ? reportData.fetchedLag.toLocaleString('en-IN', { maximumFractionDigits: 3 }) : '0.000'}</td>
 								<td>{reportData.fetchedLead > 0 ? reportData.fetchedLead.toLocaleString('en-IN', { maximumFractionDigits: 3 }) : '0.000'}</td>
-								<td style={{ textAlign: 'center' }}>0.000</td>
 							</tr>
 							<tr>
 								<td>Multiplying Factor</td>
@@ -820,7 +818,6 @@ export default function ReportsPage() {
 								<td>1.000</td>
 								<td>1.000</td>
 								<td>1.000</td>
-								<td style={{ textAlign: 'center' }}>1.000</td>
 							</tr>
 							<tr>
 								<td>Consumption</td>
@@ -828,7 +825,6 @@ export default function ReportsPage() {
 								<td>{reportData.fetchedKvah > 0 ? reportData.fetchedKvah.toLocaleString('en-IN', { maximumFractionDigits: 3 }) : '0.000'}</td>
 								<td>{reportData.fetchedLag > 0 ? reportData.fetchedLag.toLocaleString('en-IN', { maximumFractionDigits: 3 }) : '0.000'}</td>
 								<td>{reportData.fetchedLead > 0 ? reportData.fetchedLead.toLocaleString('en-IN', { maximumFractionDigits: 3 }) : '0.000'}</td>
-								<td style={{ textAlign: 'center' }}>0.000</td>
 							</tr>
 							<tr>
 								<td>LT Metering</td>
@@ -836,7 +832,6 @@ export default function ReportsPage() {
 								<td>0.000</td>
 								<td>0.000</td>
 								<td>0.000</td>
-								<td style={{ textAlign: 'center' }}>0.000</td>
 							</tr>
 							<tr>
 								<td>Adjustment</td>
@@ -844,7 +839,6 @@ export default function ReportsPage() {
 								<td>0.000</td>
 								<td>0.000</td>
 								<td>0.000</td>
-								<td style={{ textAlign: 'center' }}>0.000</td>
 							</tr>
 							<tr>
 								<td>Assessed Consump</td>
@@ -852,7 +846,6 @@ export default function ReportsPage() {
 								<td>0.000</td>
 								<td>0.000</td>
 								<td>0.000</td>
-								<td style={{ textAlign: 'center' }}>0.000</td>
 							</tr>
 							<tr className="bg-blue-row" style={{ fontWeight: 'bold' }}>
 								<td>Total Consumption</td>

@@ -1,7 +1,6 @@
 const mqtt = require('mqtt');
-const { getConnection, pgp } = require('./db');
-const { log } = require('./log');
-
+const { getConnection } = require('./db');
+const { refreshAllReadingViews } = require('./services/refreshAllReadingViews');
 
 // Backfill timezone for existing MQTT meters that were created without one.
 // Runs once at startup — safe to re-run (only updates NULL rows).
@@ -62,7 +61,7 @@ async function getOrCreateUnit(unitName = 'unitless') {
 }
 
 /* =====================================================
-   ✅ FIXED UNIT DETECTION (ONLY CHANGE)
+   UNIT DETECTION
 ===================================================== */
 
 function parseIdentifierMetadata(identifier) {
@@ -105,7 +104,7 @@ function parseIdentifierMetadata(identifier) {
     };
   }
 
-  // 🔑 Longest token wins → kWh beats kW
+  // Longest token wins → kWh beats kW
   matches.sort((a, b) => b.token.length - a.token.length);
 
   return {
@@ -145,7 +144,7 @@ async function registerMeterIfNeeded(identifier, sourceId, fullPath = null) {
     }
   }
 
-  // 🔒 DO NOT mutate existing unit
+  // DO NOT mutate existing unit
   if (row) {
     return row;
   }
@@ -177,243 +176,42 @@ async function registerMeterIfNeeded(identifier, sourceId, fullPath = null) {
    READINGS
 ===================================================== */
 
-/**
- * Batch Insert Logic
- * Buffers readings to perform multi-row inserts, reducing DB CPU and lock contention.
- */
-let readingBuffer = [];
-const BATCH_SIZE = 500;
-const BATCH_INTERVAL = 10000; // 10 seconds
-
-async function flushReadings() {
-  if (readingBuffer.length === 0) return;
-
-  const currentBatch = readingBuffer;
-  readingBuffer = [];
-
+async function insertReading(meterId, value) {
   const db = getConnection();
   try {
-    // Generate a multi-row insert: INSERT INTO readings (cols) VALUES (r1), (r2)...
-    // We use the pg-promise helpers for best performance.
-    const cs = new pgp.helpers.ColumnSet(
-      ['meter_id', 'reading', 'start_timestamp', 'end_timestamp'],
-      { table: 'readings' }
+    await db.none(
+      `INSERT INTO readings
+        (meter_id, reading, start_timestamp, end_timestamp)
+       VALUES
+        ($1, $2,
+         clock_timestamp() - INTERVAL '1 second',
+         clock_timestamp())
+       ON CONFLICT (meter_id, start_timestamp) DO NOTHING`,
+      [meterId, value]
     );
-
-    const query = pgp.helpers.insert(currentBatch, cs) + 
-                  ' ON CONFLICT (meter_id, start_timestamp) DO NOTHING';
-    
-    await db.none(query);
+    return true;
   } catch (err) {
-    log.error('MQTT Batch Insert Error:', err.message);
-    // If a batch fails, we don't retry to avoid infinite loops, but we log it.
+    if (err.message && err.message.includes('foreign key constraint "readings_meter_id_fkey"')) {
+      console.warn(`MQTT Warning: Failed to insert reading. Meter ID ${meterId} no longer exists in database. Cache invalidated.`);
+      return false;
+    }
+    throw err;
   }
 }
-
-// Ensure buffer flushes periodically
-setInterval(flushReadings, BATCH_INTERVAL);
-
-async function insertReading(meterId, value) {
-  // Instead of direct insert, we push to buffer
-  readingBuffer.push({
-    meter_id: meterId,
-    reading: value,
-    // Use the same clock_timestamp logic as before
-    start_timestamp: new Date(Date.now() - 1000),
-    end_timestamp: new Date()
-  });
-
-  if (readingBuffer.length >= BATCH_SIZE) {
-    flushReadings();
-  }
-  return true;
-}
-
 
 
 /* =====================================================
-   MQTT SETUP AND LOGIC — MULTI-SOURCE
-   Each enabled MQTT source gets its own client.
-   All sources ingest simultaneously; RBAC controls
-   who can *see* which data, not who ingests it.
+   MQTT SETUP AND LOGIC
 ===================================================== */
 
-// Map<sourceId, mqttClientInstance>
-const activeClients = new Map();
+let currentClient = null;
 
-/**
- * Throttling logic to prevent high-frequency MQTT topics from pegged CPU.
- * Map<fullTopicPath, lastProcessedTimestamp>
- */
-const topicThrottleMap = new Map();
-const THROTTLE_COOLDOWN_MS = 60000; // 60 seconds — energy meters don't need sub-minute resolution
-
-// Periodically evict stale throttle entries to prevent unbounded Map growth (memory leak)
-setInterval(() => {
-  const cutoff = Date.now() - THROTTLE_COOLDOWN_MS * 2;
-  for (const [key, ts] of topicThrottleMap) {
-    if (ts < cutoff) topicThrottleMap.delete(key);
+async function startMqttClient() {
+  if (currentClient) {
+    console.log('Stopping existing MQTT client...');
+    currentClient.end(true);
+    currentClient = null;
   }
-}, 5 * 60 * 1000); // Clean up every 5 minutes
-
-/**
- * Start a single MQTT client for one source config row.
- */
-function startClientForSource(config) {
-  const sourceId = config.id;
-
-  // Stop existing client for this source if any
-  if (activeClients.has(sourceId)) {
-    try { activeClients.get(sourceId).end(true); } catch (_) {}
-    activeClients.delete(sourceId);
-  }
-
-  let brokerUrl = config.broker_url || '';
-  if (!brokerUrl) return;
-
-  // Auto-prefix mqtt:// or mqtts:// if missing
-  if (!brokerUrl.includes('://')) {
-    brokerUrl = (config.port === 8883 ? 'mqtts://' : 'mqtt://') + brokerUrl;
-  }
-
-  let urlObj;
-  try {
-    urlObj = new URL(brokerUrl);
-  } catch (err) {
-    console.error(`Invalid MQTT Broker URL for source ${sourceId}:`, brokerUrl);
-    return;
-  }
-
-  const options = {
-    host: urlObj.hostname,
-    port: parseInt(urlObj.port || (urlObj.protocol === 'mqtts:' ? 8883 : 1883)),
-    protocol: urlObj.protocol.replace(':', ''),
-    username: config.username,
-    password: config.password,
-    clientId: config.client_id || `OED_MQTT_${sourceId}_` + Math.random().toString(16).substr(2, 8),
-    rejectUnauthorized: false
-  };
-
-  console.log(`[Source ${sourceId}] Starting MQTT client for broker: ${options.host}:${options.port}...`);
-  const client = mqtt.connect(options);
-
-  const TOPIC = config.topic || '#';
-  const filtersText = config.filters || '';
-  const filterList = filtersText.split(',')
-    .map(f => {
-      let excludeStr = f.trim();
-      if (excludeStr.startsWith('!')) excludeStr = excludeStr.substring(1).trim();
-      return excludeStr.toLowerCase();
-    })
-    .filter(f => f.length > 0);
-
-  const meterMap = {};
-
-  client.on('connect', () => {
-    console.log(`[Source ${sourceId}] MQTT CONNECTED to ${options.host}`);
-    client.subscribe(TOPIC);
-  });
-
-  async function processPayload(data, currentKey, currentTopic) {
-    if (data === null || data === undefined) return;
-
-    if (typeof data === 'number' || (typeof data === 'string' && !isNaN(Number(data)) && data.trim() !== '')) {
-      const value = Number(data);
-      const fullPath = currentKey ? `${currentTopic}/${currentKey}` : currentTopic;
-      const checkPath = currentKey ? currentKey : currentTopic;
-      const lowerFullPath = fullPath.toLowerCase();
-      const lowerCheck = checkPath.toLowerCase();
-
-      // Check throttling - skip if this specific meter/topic was processed recently
-      const now = Date.now();
-      const lastTime = topicThrottleMap.get(lowerFullPath) || 0;
-      if (now - lastTime < THROTTLE_COOLDOWN_MS) {
-        return;
-      }
-      topicThrottleMap.set(lowerFullPath, now);
-
-      // All filters are treated as exclusions (ignored prefixes) as per the UI description.
-      for (const exclude of filterList) {
-        if (lowerFullPath.includes(exclude) || lowerCheck.includes(exclude)) {
-          return;
-        }
-      }
-
-      // Simplify the identifier to "meter/tag" (last two components)
-      const parts = fullPath.split('/');
-      const identifier = parts.length >= 2 ? parts.slice(-2).join('/') : fullPath;
-
-      if (!meterMap[identifier]) {
-        console.log(`[Source ${sourceId}] MQTT: Registering new meter: ${identifier}`);
-        meterMap[identifier] = await registerMeterIfNeeded(identifier, sourceId, fullPath);
-      }
-      const success = await insertReading(meterMap[identifier].id, value);
-      if (!success) {
-        // Cache is stale! The meter was deleted from the database out from under us.
-        delete meterMap[identifier];
-      }
-      return;
-    }
-
-    if (Array.isArray(data)) {
-      for (let i = 0; i < data.length; i++) {
-        await processPayload(data[i], currentKey ? `${currentKey}[${i}]` : `[${i}]`, currentTopic);
-      }
-    } else if (typeof data === 'object') {
-      for (const [key, val] of Object.entries(data)) {
-        const newKey = currentKey ? `${currentKey}/${key}` : key;
-        await processPayload(val, newKey, currentTopic);
-      }
-    }
-  }
-
-  let lastLogTime = 0;
-
-  client.on('message', async (topic, message) => {
-    const messageStr = message.toString();
-
-    const nowOuter = Date.now();
-    if (nowOuter - lastLogTime > 5000) {
-      console.log(`\n[Source ${sourceId}] Received data from ${topic}\nPayload Preview: ${messageStr.slice(0, 150)}...\n`);
-      lastLogTime = nowOuter;
-    }
-    let payload;
-
-    try {
-      // Handle non-standard JSON that might include 'nan' or '-nan' (case-insensitive)
-      const fixedMessage = messageStr.replace(/:\s*-?nan\b/gi, ': null');
-      payload = JSON.parse(fixedMessage);
-    } catch {
-      // If not JSON, it might be a raw number
-      const num = Number(messageStr);
-      if (!Number.isNaN(num)) {
-        payload = num;
-      } else {
-        console.log(`[Source ${sourceId}] MQTT: Invalid payload on topic ${topic}: ${messageStr}`);
-        return;
-      }
-    }
-
-    await processPayload(payload, null, topic);
-  });
-
-  client.on('error', e => console.error(`[Source ${sourceId}] MQTT error:`, e.message));
-  client.on('close', () => console.log(`[Source ${sourceId}] MQTT closed`));
-  client.on('reconnect', () => console.log(`[Source ${sourceId}] MQTT reconnecting`));
-
-  activeClients.set(sourceId, client);
-}
-
-/**
- * Connect to ALL enabled MQTT sources simultaneously.
- * Each source gets its own client. Replaces the old single-source model.
- */
-async function startAllMqttClients() {
-  // Stop all existing clients
-  for (const [id, client] of activeClients) {
-    try { client.end(true); } catch (_) {}
-  }
-  activeClients.clear();
 
   let retryCount = 0;
   const maxRetries = 30;
@@ -422,9 +220,23 @@ async function startAllMqttClients() {
   while (retryCount < maxRetries) {
     try {
       const db = getConnection();
-      sources = await db.any(
-        `SELECT * FROM mqtt_sources WHERE broker_url IS NOT NULL AND broker_url != '' ORDER BY id ASC`
+
+      // Read the active MQTT source ID from global_settings
+      const activeRow = await db.oneOrNone(
+        `SELECT value FROM global_settings WHERE key = 'active_mqtt_source_id'`
       );
+
+      if (activeRow && activeRow.value) {
+        const activeId = parseInt(activeRow.value, 10);
+        const src = await db.oneOrNone('SELECT * FROM mqtt_sources WHERE id = $1', [activeId]);
+        sources = src ? [src] : [];
+      } else {
+        // Fallback: pick the latest source that is not disabled
+        sources = await db.any(
+          `SELECT * FROM mqtt_sources WHERE broker_url != '' AND broker_url IS NOT NULL ORDER BY id DESC LIMIT 1`
+        );
+      }
+
       break;
     } catch (err) {
       const msg = err.message || String(err);
@@ -446,21 +258,173 @@ async function startAllMqttClients() {
     return;
   }
 
-  console.log(`Starting MQTT clients for ${sources.length} source(s)...`);
-  for (const config of sources) {
-    startClientForSource(config);
+  const config = sources[0];
+  const sourceId = config.id;
+  let brokerUrl = config.broker_url || '';
+
+  // Auto-prefix mqtt:// or mqtts:// if missing
+  if (!brokerUrl.includes('://')) {
+    brokerUrl = (config.port === 8883 ? 'mqtts://' : 'mqtt://') + brokerUrl;
   }
+
+  if (!brokerUrl) {
+    console.log('MQTT Source was disabled (empty brokerUrl).');
+    return;
+  }
+
+  let urlObj;
+  try {
+    urlObj = new URL(brokerUrl);
+  } catch (err) {
+    console.error('Invalid MQTT Broker URL:', brokerUrl);
+    return;
+  }
+
+  const options = {
+    host: urlObj.hostname,
+    port: parseInt(urlObj.port || (urlObj.protocol === 'mqtts:' ? 8883 : 1883)),
+    protocol: urlObj.protocol.replace(':', ''),
+    username: config.username,
+    password: config.password,
+    clientId: config.client_id || 'OED_MQTT_Client_' + Math.random().toString(16).substr(2, 8),
+    rejectUnauthorized: false
+  };
+
+  console.log(`Starting MQTT client for broker: ${options.host}:${options.port}...`);
+  currentClient = mqtt.connect(options);
+
+  const TOPIC = config.topic || '#';
+  const filtersText = config.filters || '';
+
+  // Filters prefixed with '!' are exclusions — strip the '!' and treat as a block-list.
+  const filterList = filtersText
+    .split(',')
+    .map(f => {
+      let s = f.trim();
+      if (s.startsWith('!')) s = s.substring(1).trim();
+      return s.toLowerCase();
+    })
+    .filter(f => f.length > 0);
+
+  const meterMap = {};
+  const REFRESH_INTERVAL = 120000; // 2 minutes
+
+  currentClient.on('connect', () => {
+    console.log('MQTT CONNECTED to', options.host);
+    currentClient.subscribe(TOPIC);
+  });
+
+  // Concurrency lock for view refreshes
+  let isRefreshing = false;
+
+  // Run view refresh on a dedicated timer — independent of message arrival.
+  const refreshTimer = setInterval(async () => {
+    if (isRefreshing) {
+      console.log('MQTT: Skipping view refresh, previous refresh still in progress.');
+      return;
+    }
+    isRefreshing = true;
+    try {
+      await refreshAllReadingViews();
+    } catch (err) {
+      console.error('refreshAllReadingViews timer error:', err);
+    } finally {
+      isRefreshing = false;
+    }
+  }, REFRESH_INTERVAL);
+
+  // Clean up the timer when the client is stopped
+  const _end = currentClient.end.bind(currentClient);
+  currentClient.end = function (...args) {
+    clearInterval(refreshTimer);
+    return _end(...args);
+  };
+
+  async function processPayload(data, currentKey, currentTopic) {
+    if (data === null || data === undefined) return;
+
+    if (typeof data === 'number' || (typeof data === 'string' && !isNaN(Number(data)) && data.trim() !== '')) {
+      const rawValue = Number(data);
+      const fullPath = currentKey ? `${currentTopic}/${currentKey}` : currentTopic;
+      const checkPath = currentKey ? currentKey : currentTopic;
+      const lowerFullPath = fullPath.toLowerCase();
+      const lowerCheck = checkPath.toLowerCase();
+
+      // Block-list: skip topics matching any exclusion filter
+      for (const exclude of filterList) {
+        if (lowerFullPath.includes(exclude) || lowerCheck.includes(exclude)) {
+          return;
+        }
+      }
+
+      // Simplify the identifier to "meter/tag" (last two path components)
+      const parts = fullPath.split('/');
+      const identifier = parts.length >= 2 ? parts.slice(-2).join('/') : fullPath;
+
+      if (!meterMap[identifier]) {
+        console.log(`MQTT: Registering new meter from MQTT: ${identifier}`);
+        meterMap[identifier] = await registerMeterIfNeeded(identifier, sourceId, fullPath);
+      }
+
+      const success = await insertReading(meterMap[identifier].id, rawValue);
+
+      if (!success) {
+        // Cache is stale — meter was deleted from DB
+        delete meterMap[identifier];
+      }
+      return;
+    }
+
+    if (Array.isArray(data)) {
+      for (let i = 0; i < data.length; i++) {
+        await processPayload(data[i], currentKey ? `${currentKey}[${i}]` : `[${i}]`, currentTopic);
+      }
+    } else if (typeof data === 'object') {
+      for (const [key, val] of Object.entries(data)) {
+        const newKey = currentKey ? `${currentKey}/${key}` : key;
+        await processPayload(val, newKey, currentTopic);
+      }
+    }
+  }
+
+  let lastLogTime = 0;
+
+  currentClient.on('message', async (topic, message) => {
+    const messageStr = message.toString();
+
+    const nowOuter = Date.now();
+    if (nowOuter - lastLogTime > 5000) {
+      console.log(`\n[MQTT DEBUG] Received data from ${topic}\nPayload Preview: ${messageStr.slice(0, 150)}...\n`);
+      lastLogTime = nowOuter;
+    }
+
+    let payload;
+    try {
+      // Handle non-standard JSON that might include 'nan' or '-nan' (case-insensitive)
+      const fixedMessage = messageStr.replace(/:\s*-?nan\b/gi, ': null');
+      payload = JSON.parse(fixedMessage);
+    } catch {
+      // If not JSON, try as a raw number
+      const num = Number(messageStr);
+      if (!Number.isNaN(num)) {
+        payload = num;
+      } else {
+        console.log(`MQTT: Received invalid payload on topic ${topic}: ${messageStr}`);
+        return;
+      }
+    }
+
+    await processPayload(payload, null, topic);
+  });
+
+  currentClient.on('error', e => console.error('MQTT error:', e.message));
+  currentClient.on('close', () => console.log('MQTT closed'));
+  currentClient.on('reconnect', () => console.log('MQTT reconnecting'));
 }
 
-// Backward-compatible alias — routes that call startMqttClient() will now restart all clients
-async function startMqttClient() {
-  return startAllMqttClients();
-}
-
-// Automatically start all sources on require
-startAllMqttClients();
+// Automatically start on require
+startMqttClient();
 
 module.exports = {
-  startMqttClient,
-  startAllMqttClients
+  startMqttClient
 };

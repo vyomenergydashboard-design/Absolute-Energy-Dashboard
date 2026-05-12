@@ -1379,6 +1379,71 @@ function DashboardSettingsSection() {
 				</Button>
 			</div>
 
+			<hr style={{ margin: '32px 0', borderColor: 'var(--divider-color, #e5e7eb)' }} />
+			
+			<h5 style={{ fontSize: '16px', fontWeight: '600', marginBottom: '16px', color: 'var(--text-value, #111827)' }}>Geotag Map Markers</h5>
+			<p style={{ fontSize: '12px', color: 'var(--text-label, #6B7280)', marginBottom: '16px' }}>
+				Configure the static locations and labels for the devices on the Geotag map.
+			</p>
+			<div style={{ marginBottom: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+				{(settings.geotags || []).map((geotag, index) => (
+					<div key={index} style={{ padding: '16px', border: '1px solid var(--card-border, #E5E7EB)', borderRadius: '8px', background: 'var(--card-bg, #F9FAFB)' }}>
+						<div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px' }}>
+							<strong style={{ color: 'var(--text-value, #333)' }}>Marker #{index + 1}</strong>
+							<Button size="sm" color="danger" outline onClick={() => {
+								const newTags = [...(settings.geotags || [])];
+								newTags.splice(index, 1);
+								updateSettings({ geotags: newTags });
+								setSaved(false);
+							}}>Remove</Button>
+						</div>
+						<div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '12px' }}>
+							<div>
+								<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Device / Label</Label>
+								<Input type="text" bsSize="sm" value={geotag.label} onChange={e => {
+									const newTags = [...(settings.geotags || [])];
+									newTags[index] = { ...newTags[index], label: e.target.value };
+									updateSettings({ geotags: newTags });
+									setSaved(false);
+								}} />
+							</div>
+							<div>
+								<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Latitude</Label>
+								<Input type="number" step="0.000001" bsSize="sm" value={geotag.lat} onChange={e => {
+									const newTags = [...(settings.geotags || [])];
+									newTags[index] = { ...newTags[index], lat: parseFloat(e.target.value) || 0 };
+									updateSettings({ geotags: newTags });
+									setSaved(false);
+								}} />
+							</div>
+							<div>
+								<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Longitude</Label>
+								<Input type="number" step="0.000001" bsSize="sm" value={geotag.lng} onChange={e => {
+									const newTags = [...(settings.geotags || [])];
+									newTags[index] = { ...newTags[index], lng: parseFloat(e.target.value) || 0 };
+									updateSettings({ geotags: newTags });
+									setSaved(false);
+								}} />
+							</div>
+						</div>
+					</div>
+				))}
+
+				<Button color="secondary" outline size="sm" style={{ alignSelf: 'flex-start' }} onClick={() => {
+					updateSettings({
+						geotags: [...(settings.geotags || []), {
+							id: Date.now().toString(),
+							label: 'New Device',
+							lat: 28.6139,
+							lng: 77.2090
+						}]
+					});
+					setSaved(false);
+				}}>
+					+ Add Geotag Marker
+				</Button>
+			</div>
+
 			<Button
 				color={saved ? 'success' : 'primary'}
 				onClick={handleSaveDashboard}

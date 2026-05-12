@@ -15,26 +15,18 @@ import moment from 'moment';
 export function timeIntervalToDateRange(timeInterval: TimeInterval): Value {
 	const startTS = timeInterval.getStartTimestamp();
 	const endTS = timeInterval.getEndTimestamp();
-	/* Clones and rewinds the end time by one millisecond.
-	 * In the case where the end date has been pushed forward by a millisecond for data fetching purpose in
-	 * the method dateRangeToTimeInterval (method below) a millisecond is subtracted in order to reverse the
-	 * operation and to display the correct dates in the Date Range Picker.
-	 * In the case where the correction is not needed incrementing by a millisecond won't change what users
-	 * see.
-	*/
+
 	let startDate: Date | null = null;
 	let endDate: Date | null = null;
 
-	// If the start or end time is defined, convert it to a Date object.
+	// Convert UTC moment back to the local date it represents so the calendar
+	// displays the correct local day (e.g. May 13 IST, not May 12 UTC).
 	if (startTS) {
-		const startTimeStamp = startTS.toISOString().slice(0, -1);
-		startDate = new Date(startTimeStamp);
+		startDate = startTS.local().toDate();
 	}
 	if (endTS) {
-		const endTimeStamp = endTS.clone().subtract(1, 'millisecond').toISOString().slice(0, -1);
-		endDate = new Date(endTimeStamp);
+		endDate = endTS.clone().subtract(1, 'millisecond').local().toDate();
 	}
-	// If both start and end dates are undefined, return a null pair.
 	return [startDate, endDate];
 }
 
@@ -43,6 +35,7 @@ export function timeIntervalToDateRange(timeInterval: TimeInterval): Value {
  * Refer to https://github.com/wojtekmaj/react-calendar/issues/511#issuecomment-835333976 for an explanation behind the logic.
  * @param date - Date Object to be converted.
  * @returns modified date to remove locale quirks with Moment.UTC
+ * @deprecated No longer used — local moments are passed directly to TimeInterval.
  */
 export function toUTC(date: Date) {
 	return new Date(date.getTime() - date.getTimezoneOffset() * 60 * 1000);
@@ -59,25 +52,21 @@ export function dateRangeToTimeInterval(dateRange: Value): TimeInterval {
 
 	if (Array.isArray(dateRange)) {
 		const [startDate, endDate] = dateRange as [Date | null, Date | null];
+		// Use moment(date) — local midnight — so the query window starts at the
+		// user's local midnight, not UTC midnight (which would be 05:30 IST and
+		// cut off all readings from 00:00–05:30 local time).
 		if (startDate) {
-			start = moment(toUTC(startDate));
+			start = moment(startDate);
 		}
 		if (endDate) {
-			end = moment(toUTC(endDate)).add(1, 'millisecond');
+			end = moment(endDate).add(1, 'millisecond');
 		}
 	}
-	/*	Adds a millisecond to the end time.
-		For the case in which the end time is the last moment of the day (date = date.endOf('day)),
-		adding a millisecond pushes the end time to the very beginning of the next day.
-		For example the end date at 2020-07-20 at 23:59:59 will be truncated to
-		2020-07-20 at 00:00:00. This is due to OED decision to graph only entire days causing the lost of the last date.
-		In the case where the end date is not the last time in the day, this should not effect what users
-		should see.
-	*/
 
 	const toReturn = new TimeInterval(start, end);
 	return toReturn;
 }
+
 
 /**
  * Rounds Time interval for a full day's worth of readings for use with 3d Graphics

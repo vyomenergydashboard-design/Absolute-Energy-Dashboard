@@ -35,7 +35,7 @@ function validateMeterLineReadingsParams(params) {
 function validateLineReadingsQueryParams(queryParams) {
 	const validQuery = {
 		type: 'object',
-		maxProperties: 2,
+		maxProperties: 3,
 		required: ['timeInterval', 'graphicUnitId'],
 		properties: {
 			timeInterval: {
@@ -45,6 +45,10 @@ function validateLineReadingsQueryParams(queryParams) {
 				type: 'string',
 				// Matches a single integer value
 				pattern: '^\\d+$'
+			},
+			pointAccuracy: {
+				type: 'string',
+				enum: ['raw', 'hourly', 'daily', 'auto']
 			}
 		}
 	};
@@ -74,13 +78,13 @@ function formatReadingRow(readingRow) {
  * @param timeInterval The range of time to get readings for
  * @returns {Promise<object<int, array<{reading_rate: number, start_timestamp: }>>>}
  */
-async function meterLineReadings(meterIDs, graphicUnitId, timeInterval) {
-	const cacheKey = lineCache.generateKey('meter', { meterIDs, graphicUnitId, timeInterval });
+async function meterLineReadings(meterIDs, graphicUnitId, timeInterval, pointAccuracy = 'auto') {
+	const cacheKey = lineCache.generateKey('meter', { meterIDs, graphicUnitId, timeInterval, pointAccuracy });
 	const cached = lineCache.get(cacheKey);
 	if (cached) return cached;
 
 	const conn = getConnection();
-	const rawReadings = await Reading.getMeterLineReadings(meterIDs, graphicUnitId, timeInterval.startTimestamp, timeInterval.endTimestamp, conn);
+	const rawReadings = await Reading.getMeterLineReadings(meterIDs, graphicUnitId, timeInterval.startTimestamp, timeInterval.endTimestamp, conn, pointAccuracy);
 	const result = mapValues(rawReadings, readingsForMeter => readingsForMeter.map(formatReadingRow));
 	
 	lineCache.set(cacheKey, result);
@@ -409,8 +413,9 @@ function createRouter() {
 		} else {
 			const meterIDs = req.params.meter_ids.split(',').map(idStr => Number(idStr));
 			const graphicUnitID = req.query.graphicUnitId;
+			const pointAccuracy = req.query.pointAccuracy || 'auto';
 			const timeInterval = TimeInterval.fromString(req.query.timeInterval);
-			const forJson = await meterLineReadings(meterIDs, graphicUnitID, timeInterval);
+			const forJson = await meterLineReadings(meterIDs, graphicUnitID, timeInterval, pointAccuracy);
 			res.json(forJson);
 		}
 	});

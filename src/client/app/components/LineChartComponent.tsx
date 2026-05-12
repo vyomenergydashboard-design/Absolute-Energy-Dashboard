@@ -85,12 +85,12 @@ export default function LineChartComponent() {
 				line: {
 					shape: 'spline',
 					smoothing: 1,
-					width: 2,          // uniform thin lines
+					width: 2,
 					color: color,
-					dash: 'solid'      // no dashed/dotted lines
+					dash: 'solid'
 				},
 				fill: 'tozeroy',
-				fillcolor: color + '1A' // soft fill (10% opacity)
+				fillcolor: color + '26'   // 15% opacity fill
 			} as Partial<Plotly.PlotData>;
 		});
 

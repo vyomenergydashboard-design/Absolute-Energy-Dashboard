@@ -38,6 +38,13 @@ export interface CustomDashboardDevice {
 	energyConsumptionMeterIds?: number[];
 }
 
+export interface GeotagMarker {
+	id: string;
+	label: string;
+	lat: number;
+	lng: number;
+}
+
 /** Time-of-Day rate slots (Offset from base rate in ₹/kWh, can be negative) */
 export interface TodRates {
 	/** 22:00 – 06:00 (off-peak / night) */
@@ -69,6 +76,7 @@ export interface DashboardSettings {
 	todRates?: TodRates;
 	customDashboardDevices?: CustomDashboardDevice[];
 	reportRecipientEmail?: string;
+	geotags?: GeotagMarker[];
 }
 
 const defaultSettings: DashboardSettings = {
@@ -103,7 +111,8 @@ const defaultSettings: DashboardSettings = {
 		billedDemand: 8
 	}],
 	customDashboardDevices: [],
-	reportRecipientEmail: ''
+	reportRecipientEmail: '',
+	geotags: []
 };
 
 let globalSettings: DashboardSettings | null = null;

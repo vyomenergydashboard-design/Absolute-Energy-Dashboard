@@ -21,6 +21,12 @@ class GraphCache {
     }
 
     set(key, value) {
+        // Never cache empty results — they likely represent a transient state
+        // (e.g., data just deleted or not yet arrived) and would poison the cache.
+        if (value && typeof value === 'object') {
+            const hasData = Object.values(value).some(arr => Array.isArray(arr) && arr.length > 0);
+            if (!hasData) return;
+        }
         const expiry = Date.now() + this.ttl;
         this.cache.set(key, { value, expiry });
     }
@@ -35,7 +41,7 @@ class GraphCache {
 }
 
 // Singleton instances for different data types
-const lineCache = new GraphCache(300); // 5 mins
-const barCache = new GraphCache(600);  // 10 mins
+const lineCache = new GraphCache(60);   // 60 seconds — keeps live/today charts fresh
+const barCache = new GraphCache(300);   // 5 mins — historical bar data is stable
 
 module.exports = { lineCache, barCache };
