@@ -33,7 +33,7 @@ function getDB(connectionParameters) {
 	
 	// Ensure a healthy connection pool size for high-frequency MQTT inserts
 	connectionParameters = connectionParameters || {};
-	connectionParameters.max = connectionParameters.max || 30;
+	connectionParameters.max = connectionParameters.max || 10; // 10 is sufficient for small Lightsail instances
 
 	return pgp(connectionParameters);
 }

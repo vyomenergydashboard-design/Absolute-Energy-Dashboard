@@ -795,9 +795,9 @@ function DashboardSettingsSection() {
 			</FormGroup>
 
 			<FormGroup style={formGroupStyle}>
-				<Label style={labelStyleNew}>Dashboard Page — Monthly Energy Budget (Limit)</Label>
+				<Label style={labelStyleNew}>Dashboard Page — Monthly Energy Budget (₹ Limit)</Label>
 				<p style={{ fontSize: '12px', color: '#9CA3AF', marginBottom: '8px', marginTop: 0 }}>
-					Set the monthly energy budget limit. The gauge shows total monetary cost ((reading - start of month) × rate) as a percentage of this limit.
+					Set the monthly energy budget limit in Rupees (₹). The gauge shows total monetary cost ((reading − start of month) × rate) as a percentage of this limit.
 					Set to <strong>0</strong> to disable.
 				</p>
 				<Input
@@ -1204,7 +1204,7 @@ function DashboardSettingsSection() {
 									/>
 								</div>
 								<div>
-									<Label style={{ fontSize: '11px', color: '#6366f1', fontWeight: 600, marginBottom: '4px' }}>Energy Budget Limit (kWh) <span style={{ fontStyle: 'italic', fontWeight: 400, color: '#9CA3AF' }}>— manual</span></Label>
+									<Label style={{ fontSize: '11px', color: '#6366f1', fontWeight: 600, marginBottom: '4px' }}>Energy Budget Limit (₹) <span style={{ fontStyle: 'italic', fontWeight: 400, color: '#9CA3AF' }}>— manual</span></Label>
 									<Input type="number" bsSize="sm" placeholder="e.g. 15000" value={device.energyBudgetKwh || ''} onChange={e => {
 										const newDevices = [...(settings.customDashboardDevices || [])];
 										newDevices[index] = { ...newDevices[index], energyBudgetKwh: parseFloat(e.target.value) || null };

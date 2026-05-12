@@ -177,7 +177,12 @@ fi
 
 # Build webpack if needed
 if [ "$production" == "yes" ] || [ "$OED_PRODUCTION" == "yes" ]; then
-	npm run webpack:build
+	# Skip webpack build if production bundle already exists (saves RAM on small instances)
+	if [ -f "src/client/public/app/bundle.js" ]; then
+		printf "%s\n" "Production bundle already exists, skipping webpack build. Delete src/client/public/app/bundle.js to force rebuild."
+	else
+		npm run webpack:build
+	fi
 elif [ "$dostart" == "no" ]; then
 	npm run webpack
 fi

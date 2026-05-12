@@ -15,7 +15,7 @@ services:
         networks:
             - oed_net
         build: ./containers/database/
-        command: postgres -c autovacuum_naptime=60s -c autovacuum_vacuum_scale_factor=0.05 -c autovacuum_analyze_scale_factor=0.05
+        command: postgres -c autovacuum_naptime=120s -c autovacuum_vacuum_scale_factor=0.2 -c autovacuum_analyze_scale_factor=0.1 -c autovacuum_vacuum_cost_delay=50ms -c autovacuum_vacuum_cost_limit=100 -c shared_buffers=128MB -c work_mem=4MB -c maintenance_work_mem=64MB
         environment:
             # Custom PGDATA per recommendations from official Docker page
             - PGDATA=/var/lib/postgresql/data/pgdata
@@ -37,7 +37,7 @@ services:
     web:
         # Configuration variables for the app.
         environment:
-            - OED_PRODUCTION=no
+            - OED_PRODUCTION=yes
             - OED_SERVER_PORT=3000
             - OED_DB_USER=oed
             - OED_DB_DATABASE=oed
@@ -78,7 +78,7 @@ services:
         # Map the default port.
         ports:
             - "3000:3000" # Should be commented out if you uncomment 80:3000 below.
-            - "9350:9229" # Debug port, should be commented out for production
+            # - "9350:9229" # Debug port — disabled for production to save resources
             # For production you might want something like:
             # - "80:3000"
             # and comment out the debug port and 3000:3000 line above
@@ -90,9 +90,9 @@ services:
                 condition: service_healthy
         healthcheck:
             test: [ "CMD", "curl", "-f", "http://localhost:3000/api/version" ]
-            interval: 10s
-            timeout: 5s
-            retries: 5
+            interval: 60s
+            timeout: 10s
+            retries: 3
         # Lets docker compose up work right
         # If environment variable install_args is not set then it becomes blank without warning user.
         command: >

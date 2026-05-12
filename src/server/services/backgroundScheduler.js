@@ -15,8 +15,8 @@ class BackgroundScheduler {
         this.isRefreshingDaily = false;
         
         // Intervals (configurable via env if needed)
-        this.HOURLY_INTERVAL = 15 * 60 * 1000; // 15 minutes
-        this.DAILY_INTERVAL = 60 * 60 * 1000;  // 1 hour
+        this.HOURLY_INTERVAL = 4 * 60 * 60 * 1000; // 4 hours — keeps CPU spikes well under 20%
+        this.DAILY_INTERVAL = 12 * 60 * 60 * 1000;  // 12 hours (twice a day is plenty for daily views)
     }
 
     start() {

@@ -113,9 +113,8 @@ const exportRawLimiter = rateLimit({
 app.use('/api/readings/line/raw/meters', exportRawLimiter);
 
 
-// If other logging is turned off, there's no reason to log HTTP requests either.
-// TODO: Potentially modify the Morgan logger to use the log API, thus unifying all our logging.
-if (log.level !== LogLevel.SILENT) {
+// Disable HTTP request logging in production to reduce CPU/IO overhead
+if (log.level !== LogLevel.SILENT && process.env.OED_PRODUCTION !== 'yes') {
 	app.use(logger('dev'));
 }
 
@@ -123,7 +122,10 @@ app.use(favicon(path.join(__dirname, '..', 'client', 'public', 'abs-logo.png')))
 app.use(bodyParser.json({ limit: '50mb' }));
 app.use(bodyParser.urlencoded({ extended: false, limit: '50mb' }));
 
-app.use(require('express-status-monitor')());
+// Only enable express-status-monitor in development (adds WebSocket + per-request metric overhead)
+if (process.env.OED_PRODUCTION !== 'yes') {
+	app.use(require('express-status-monitor')());
+}
 app.use('/api/users', users);
 app.use('/api/meters', meters);
 app.use('/api/readings', readings);

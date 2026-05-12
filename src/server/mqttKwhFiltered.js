@@ -246,7 +246,15 @@ const activeClients = new Map();
  * Map<fullTopicPath, lastProcessedTimestamp>
  */
 const topicThrottleMap = new Map();
-const THROTTLE_COOLDOWN_MS = 30000; // 30 seconds
+const THROTTLE_COOLDOWN_MS = 60000; // 60 seconds — energy meters don't need sub-minute resolution
+
+// Periodically evict stale throttle entries to prevent unbounded Map growth (memory leak)
+setInterval(() => {
+  const cutoff = Date.now() - THROTTLE_COOLDOWN_MS * 2;
+  for (const [key, ts] of topicThrottleMap) {
+    if (ts < cutoff) topicThrottleMap.delete(key);
+  }
+}, 5 * 60 * 1000); // Clean up every 5 minutes
 
 /**
  * Start a single MQTT client for one source config row.

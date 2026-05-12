@@ -4,29 +4,27 @@
 import * as React from 'react';
 import { IntlProvider } from 'react-intl';
 import { RouterProvider, createBrowserRouter } from 'react-router-dom';
-import ReadingsCSVUploadComponent from '../components/csv/ReadingsCSVUploadComponent';
-import MetersCSVUploadComponent from '../components/csv/MetersCSVUploadComponent';
+
 import MapCalibrationContainer from '../containers/maps/MapCalibrationContainer';
 import MapsDetailContainer from '../containers/maps/MapsDetailContainer';
 import { useAppSelector } from '../redux/reduxHooks';
 import LocaleTranslationData from '../translations/data';
-import { UserRole } from '../types/items';
+
 import AppLayout from './AppLayout';
 import HomeComponent from './HomeComponent';
 import AdminComponent from './admin/AdminComponent';
 import UsersDetailComponent from './admin/users/UsersDetailComponent';
-import ConversionsDetailComponent from './conversion/ConversionsDetailComponent';
+
 import GroupsDetailComponent from './groups/GroupsDetailComponent';
 import MetersDetailComponent from './meters/MetersDetailComponent';
 import AdminOutlet from './router/AdminOutlet';
 import { GraphLink } from './router/GraphLinkComponent';
 import NotFound from './router/NotFoundOutlet';
-import RoleOutlet from './router/RoleOutlet';
-import UnitsDetailComponent from './unit/UnitsDetailComponent';
+
 import ErrorComponent from './router/ErrorComponent';
 import { selectSelectedLanguage } from '../redux/slices/appStateSlice';
 import LogMsgComponent from './admin/LogMsgComponent';
-import VisualUnitDetailComponent from './visual-unit/VisualUnitDetailComponent';
+
 import SimpleLinePage from './SimpleLinePage';
 import MainDashboard from './MainDashboard';
 import MDashDisplay from './MDashDisplay';
@@ -71,25 +69,16 @@ const router = createBrowserRouter([
 				children: [
 					{ path: 'admin', element: <AdminComponent /> },
 					{ path: 'calibration', element: <MapCalibrationContainer /> },
-					{ path: 'conversions', element: <ConversionsDetailComponent /> },
-					{ path: 'csvMeters', element: <MetersCSVUploadComponent /> },
 					{ path: 'maps', element: <MapsDetailContainer /> },
-					{ path: 'units', element: <UnitsDetailComponent /> },
 					{ path: 'users', element: <UsersDetailComponent /> },
 					{ path: 'logmsg', element: <LogMsgComponent /> },
-					{ path: 'visual-unit', element: <VisualUnitDetailComponent /> },
 					{ path: 'reports', element: <ReportsPage /> },
 					{ path: 'report-log', element: <ReportLogPage /> },
 					{ path: 'mqtt', element: <MqttComponent /> },
 					{ path: 'access', element: <AccessManagement /> }
 				]
 			},
-			{
-				element: <RoleOutlet role={UserRole.CSV} />,
-				children: [
-					{ path: 'csvReadings', element: <ReadingsCSVUploadComponent /> }
-				]
-			},
+
 			{ path: '*', element: <NotFound /> }
 		]
 	}

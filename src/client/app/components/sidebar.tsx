@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Modal, ModalBody, ModalHeader } from 'reactstrap';
+
 import { authApi } from '../redux/api/authApi';
 import { useAppDispatch, useAppSelector } from '../redux/reduxHooks';
-import { selectCurrentUserProfile, selectHasRolePermissions, selectIsAdmin, selectIsLoggedIn } from '../redux/slices/currentUserSlice';
+import { selectCurrentUserProfile, selectIsAdmin, selectIsLoggedIn } from '../redux/slices/currentUserSlice';
 import { appStateSlice } from '../redux/slices/appStateSlice';
-import { UserRole } from '../types/items';
+
 import pfp from './assets/pfp.jpg';
 import absLogoFallback from './assets/abs-logo.png';
 import './dashboard.css';
@@ -17,7 +17,7 @@ export default function Sidebar() {
 	const isAdmin = useAppSelector(selectIsAdmin);
 	const isLoggedIn = useAppSelector(selectIsLoggedIn);
 	const userProfile = useAppSelector(selectCurrentUserProfile);
-	const csvPermission = useAppSelector(state => selectHasRolePermissions(state, UserRole.CSV));
+
 	const collapsed = useAppSelector(state => state.appState.sidebarCollapsed);
 	const dispatch = useAppDispatch();
 	const navigate = useNavigate();
@@ -119,24 +119,9 @@ export default function Sidebar() {
 							{!collapsed && <span>Users</span>}
 						</Link>
 
-						<Link to="/units" className={`nav-item ${isActive('/units')}`} title="Units">
-							<span className="material-symbols-rounded">straighten</span>
-							{!collapsed && <span>Units</span>}
-						</Link>
-
-						<Link to="/conversions" className={`nav-item ${isActive('/conversions')}`} title="Conversions">
-							<span className="material-symbols-rounded">transform</span>
-							{!collapsed && <span>Conversions</span>}
-						</Link>
-
 						<Link to="/logmsg" className={`nav-item ${isActive('/logmsg')}`} title="Logs">
 							<span className="material-symbols-rounded">list_alt</span>
 							{!collapsed && <span>Logs</span>}
-						</Link>
-
-						<Link to="/visual-unit" className={`nav-item ${isActive('/visual-unit')}`} title="Visual Unit">
-							<span className="material-symbols-rounded">view_in_ar</span>
-							{!collapsed && <span>Visual Unit</span>}
 						</Link>
 
 						<Link to="/reports" className={`nav-item ${isActive('/reports')}`} title="Reports">
@@ -159,20 +144,7 @@ export default function Sidebar() {
 							{!collapsed && <span>Access Control</span>}
 						</Link>
 
-						<div className="nav-section-label" style={{ marginTop: '16px' }}>DATA</div>
-
-						<Link to="/csvMeters" className={`nav-item ${isActive('/csvMeters')}`} title="Upload Meters">
-							<span className="material-symbols-rounded">upload_file</span>
-							{!collapsed && <span>Upload Meters</span>}
-						</Link>
 					</>
-				)}
-
-				{(csvPermission || isAdmin) && (
-					<Link to="/csvReadings" className={`nav-item ${isActive('/csvReadings')}`} title="Upload Data">
-						<span className="material-symbols-rounded">upload_2</span>
-						{!collapsed && <span>Upload Data</span>}
-					</Link>
 				)}
 			</div>
 
