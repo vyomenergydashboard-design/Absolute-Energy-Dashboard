@@ -7,7 +7,7 @@ WORKDIR "/usr/src/app"
 
 # Copy package files and install dependencies
 COPY package*.json ./
-RUN npm ci --loglevel=warn
+RUN npm ci --loglevel=warn --legacy-peer-deps
 
 # Copy the rest of the source code
 COPY . .
