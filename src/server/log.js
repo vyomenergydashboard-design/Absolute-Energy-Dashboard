@@ -175,7 +175,7 @@ process.on('unhandledRejection', (reason, p) => {
 
 defaultLogger.logToDb = true;
 defaultLogger.logToConsole = true;
-defaultLogger.level = LogLevel.DEBUG;
+defaultLogger.level = process.env.OED_PRODUCTION === 'yes' ? LogLevel.INFO : LogLevel.DEBUG;
 
 /**
  * @type {{log: Logger, LogLevel: LogLevel}}

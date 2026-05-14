@@ -9,6 +9,7 @@ const path = require('path');
 const favicon = require('serve-favicon');
 const logger = require('morgan');
 const bodyParser = require('body-parser');
+const compression = require('compression');
 const config = require('./config');
 
 const { log, LogLevel } = require('./log');
@@ -121,6 +122,7 @@ if (log.level !== LogLevel.SILENT && process.env.OED_PRODUCTION !== 'yes') {
 app.use(favicon(path.join(__dirname, '..', 'client', 'public', 'abs-logo.png')));
 app.use(bodyParser.json({ limit: '50mb' }));
 app.use(bodyParser.urlencoded({ extended: false, limit: '50mb' }));
+app.use(compression());
 
 // Only enable express-status-monitor in development (adds WebSocket + per-request metric overhead)
 if (process.env.OED_PRODUCTION !== 'yes') {

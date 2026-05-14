@@ -101,9 +101,10 @@ hourly_readings_unit
 	ORDER BY gen.interval_start, r.meter_id;
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_unique_hourly_readings_unit ON hourly_readings_unit (meter_id, time_interval);
+CREATE INDEX IF NOT EXISTS idx_hourly_readings_unit ON hourly_readings_unit USING GIST(time_interval, meter_id);
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_unique_daily_readings_unit ON daily_readings_unit (meter_id, time_interval);
-CREATE INDEX if not exists idx_daily_readings_unit ON daily_readings_unit USING GIST(time_interval, meter_id);
+CREATE INDEX IF NOT EXISTS idx_daily_readings_unit ON daily_readings_unit USING GIST(time_interval, meter_id);
 
 /*
 The following function returns data for plotting line graphs.

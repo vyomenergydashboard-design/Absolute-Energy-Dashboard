@@ -15,7 +15,7 @@ const APP_DIR = _resolve(__dirname, 'src/client/app');
 
 const config = {
 	// Enable sourcemaps for debugging webpack's output.
-	devtool: 'source-map',
+	devtool: process.env.NODE_ENV === 'production' ? false : 'source-map',
 	entry: {
 		application: APP_DIR + '/index.tsx',
 	},
