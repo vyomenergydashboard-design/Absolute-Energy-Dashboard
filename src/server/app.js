@@ -188,20 +188,20 @@ const { ensureConversionsExist } = require('./services/graph/initializeConversio
 	}
 })();
 
-// ── Monthly electricity bill email (1st of every month at midnight) ──
+// ── Automated report scheduler ──
 try {
-	const cron = require('node-cron');
-	const { sendMonthlyBill } = require('./services/billMailer');
-	// Runs at 00:00 on the 1st day of every month
-	cron.schedule('0 0 1 * *', () => {
-		log.info('[Cron] Running monthly electricity bill mailer...');
-		sendMonthlyBill().catch(err => {
-			log.error('[Cron] Monthly bill error:', err);
-		});
+	const { initScheduler } = require('./services/billMailer');
+	const { getConnection } = require('./db');
+	const db = getConnection();
+	db.oneOrNone("SELECT value FROM global_settings WHERE key = 'dashboard_settings'").then(row => {
+		let settings = {};
+		if (row && row.value) {
+			settings = typeof row.value === 'string' ? JSON.parse(row.value) : row.value;
+		}
+		initScheduler(settings);
 	});
-	log.info('[Cron] Monthly bill email scheduled for 1st of every month at midnight.');
 } catch (cronErr) {
-	log.warn('[Cron] node-cron not available — monthly bill email disabled. Install with: npm install node-cron');
+	log.warn('[Cron] Scheduler error:', cronErr);
 }
 
 module.exports = app;

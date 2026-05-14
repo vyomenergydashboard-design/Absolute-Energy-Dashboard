@@ -546,7 +546,11 @@ const dashboardSelectStyles: StylesConfig<any, any> = {
 		...base,
 		color: 'var(--text-value, #333)',
 		fontWeight: 500,
-		fontSize: '12px'
+		fontSize: '11px',
+		whiteSpace: 'nowrap',
+		overflow: 'hidden',
+		textOverflow: 'ellipsis',
+		maxWidth: '180px'
 	}),
 	multiValueRemove: (base) => ({
 		...base,
@@ -555,6 +559,11 @@ const dashboardSelectStyles: StylesConfig<any, any> = {
 			backgroundColor: 'var(--accent-color, #c7d2fe)',
 			color: '#ffffff'
 		}
+	}),
+	valueContainer: (base) => ({
+		...base,
+		maxHeight: '120px',
+		overflowY: 'auto'
 	}),
 	menu: (base) => ({
 		...base,
@@ -829,6 +838,7 @@ function DashboardSettingsSection() {
 					menuPortalTarget={document.body}
 					menuPosition="fixed"
 					isClearable
+					hideSelectedOptions={true}
 					noOptionsMessage={() => 'No devices found'}
 				/>
 			</FormGroup>
@@ -852,9 +862,35 @@ function DashboardSettingsSection() {
 					menuPortalTarget={document.body}
 					menuPosition="fixed"
 					isClearable
+					hideSelectedOptions={true}
 					noOptionsMessage={() => 'No meters found'}
 				/>
 			</FormGroup>
+
+			<hr style={{ margin: '32px 0', borderColor: 'var(--divider-color, #e5e7eb)' }} />
+
+			<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+				<h4 style={{ ...sectionHeaderStyle, margin: 0 }} className="admin-section-header">Report Settings</h4>
+				<button
+					onClick={async () => {
+						try {
+							const res = await fetch('/api/dashboard/test-automated-bill', { method: 'POST' });
+							if (res.ok) {
+								showSuccessNotification('Automated report triggered. Check your inbox!');
+							} else {
+								const err = await res.json();
+								showErrorNotification(`Failed: ${err.error}`);
+							}
+						} catch {
+							showErrorNotification('Network error triggering report.');
+						}
+					}}
+					className="btn btn-sm btn-outline-primary"
+					style={{ borderRadius: '6px', fontSize: '12px', fontWeight: 600, padding: '6px 12px' }}
+				>
+					📧 Send Test Report Now
+				</button>
+			</div>
 
 			<FormGroup style={formGroupStyle}>
 				<Label style={labelStyleNew}>Report Settings — Default Address</Label>
@@ -892,101 +928,101 @@ function DashboardSettingsSection() {
 				/>
 			</FormGroup>
 
+			<div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '20px' }}>
+				<FormGroup style={formGroupStyle}>
+					<Label style={labelStyleNew}>Report Delivery Frequency</Label>
+					<p style={{ fontSize: '12px', color: '#9CA3AF', marginBottom: '8px', marginTop: 0 }}>
+						When should the automated email be dispatched?
+					</p>
+					<div style={{ display: 'flex', gap: '8px' }}>
+						<Input
+							type="select"
+							value={settings.reportSchedule || 'monthly_1st'}
+							onChange={e => {
+								updateSettings({ reportSchedule: e.target.value as any });
+								setSaved(false);
+							}}
+							style={{ ...inputStyle, flex: 2 }}
+						>
+							<option value="monthly_1st">1st of Every Month</option>
+							<option value="monthly_15th">15th of Every Month</option>
+							<option value="weekly_mon">Every Monday</option>
+							<option value="weekly_sun">Every Sunday</option>
+							<option value="daily">Every Day</option>
+							<option value="custom_date">Custom Specific Date</option>
+						</Input>
+						<Input
+							type="time"
+							value={settings.reportTimeOfDay || '00:00'}
+							onChange={e => { updateSettings({ reportTimeOfDay: e.target.value }); setSaved(false); }}
+							style={{ ...inputStyle, flex: 1, minWidth: '100px' }}
+							title="Time of Day"
+						/>
+					</div>
+					{settings.reportSchedule === 'custom_date' && (
+						<Input
+							type="date"
+							value={settings.reportCustomScheduleDate || ''}
+							onChange={e => { updateSettings({ reportCustomScheduleDate: e.target.value }); setSaved(false); }}
+							style={{ ...inputStyle, marginTop: '8px' }}
+						/>
+					)}
+				</FormGroup>
+
+				<FormGroup style={formGroupStyle}>
+					<Label style={labelStyleNew}>Report Date Range</Label>
+					<p style={{ fontSize: '12px', color: '#9CA3AF', marginBottom: '8px', marginTop: 0 }}>
+						What period of data should the report cover?
+					</p>
+					<Input
+						type="select"
+						value={settings.reportDateRange || 'previous_month'}
+						onChange={e => {
+							updateSettings({ reportDateRange: e.target.value as any });
+							setSaved(false);
+						}}
+						style={inputStyle}
+					>
+						<option value="previous_month">Previous Calendar Month</option>
+						<option value="last_30_days">Last 30 Days</option>
+						<option value="last_7_days">Last 7 Days</option>
+						<option value="yesterday">Yesterday (1 Day)</option>
+						<option value="custom_range">Custom Specific Range</option>
+					</Input>
+					{settings.reportDateRange === 'custom_range' && (
+						<div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
+							<Input
+								type="date"
+								value={settings.reportCustomStartDate || ''}
+								onChange={e => { updateSettings({ reportCustomStartDate: e.target.value }); setSaved(false); }}
+								style={inputStyle}
+							/>
+							<Input
+								type="date"
+								value={settings.reportCustomEndDate || ''}
+								onChange={e => { updateSettings({ reportCustomEndDate: e.target.value }); setSaved(false); }}
+								style={inputStyle}
+							/>
+						</div>
+					)}
+				</FormGroup>
+			</div>
+
 			<FormGroup style={formGroupStyle}>
-				<Label style={labelStyleNew}>Report Settings — Monthly Bill Recipient Email</Label>
+				<Label style={labelStyleNew}>Report Recipients (Email)</Label>
 				<p style={{ fontSize: '12px', color: '#9CA3AF', marginBottom: '8px', marginTop: 0 }}>
-					The address where the automated monthly electricity bill summary will be sent on the 1st of every month.
+					Addresses where the automated report will be sent. Multiple emails can be separated by commas.
 				</p>
 				<Input
-					type='email'
-					placeholder="e.g. admin@example.com"
+					type='text'
+					placeholder="e.g. admin@example.com, ops@example.com"
 					value={settings.reportRecipientEmail || ''}
 					onChange={e => { updateSettings({ reportRecipientEmail: e.target.value }); setSaved(false); }}
 					style={inputStyle}
 				/>
 			</FormGroup>
 
-			<hr style={{ margin: '32px 0', borderColor: 'var(--divider-color, #e5e7eb)' }} />
 
-			<h5 style={{ fontSize: '16px', fontWeight: '600', marginBottom: '8px', color: 'var(--text-value, #111827)' }}>
-				Time-of-Day (TOD) Energy Rates
-			</h5>
-			<p style={{ fontSize: '12px', color: 'var(--text-label, #6B7280)', marginBottom: '16px' }}>
-				Set the rate offset (+/- ₹/kWh) for each TOD slot relative to the Industrial Base Rate. Use negative values (e.g., -1.94) for off-peak discounts.
-			</p>
-
-			{/* Industrial (Base) Rate — master rate used for billing and as default for peak slots */}
-			<div style={{
-				display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap',
-				marginBottom: '20px', padding: '14px 16px',
-				border: '2px solid var(--accent-color, #6366f1)',
-				borderRadius: '10px',
-				background: 'rgba(99, 102, 241, 0.06)'
-			}}>
-				<div style={{ flex: 1, minWidth: '200px' }}>
-					<Label style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-value, #111827)', marginBottom: '2px', display: 'block' }}>
-						⚡ Industrial (Base) Energy Rate
-					</Label>
-					<p style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', margin: 0 }}>
-						Flat tariff rate (LT-V B II or similar). Applied directly in regular billing reports and used as the zero-offset baseline for TOD slot calculations.
-					</p>
-				</div>
-				<div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-					<span style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-label, #6B7280)' }}>₹</span>
-					<Input
-						type="number"
-						step="0.01"
-						min="0"
-						value={(settings.rateHistory && settings.rateHistory.length > 0) ? settings.rateHistory[0].energyRate : 7.76}
-						onChange={e => {
-							const val = parseFloat(e.target.value) || 0;
-							const newHistory = [...(settings.rateHistory || [])];
-							if (newHistory.length > 0) {
-								newHistory[0] = { ...newHistory[0], energyRate: val };
-							} else {
-								newHistory.push({ effectiveDate: new Date().toISOString().split('T')[0], energyRate: val, demandChargeRate: 400, wheelingRate: 1.39, facRate: 0.30, electricityDuty: 7.5, taxOnSale: 0.29, contractDemand: 100, tariffCategory: 'Industrial (LT-V B II)', billedDemand: 8 });
-							}
-							updateSettings({ rateHistory: newHistory });
-							setSaved(false);
-						}}
-						style={{ width: '110px', fontWeight: 600, fontSize: '15px', borderColor: '#6366f1' }}
-					/>
-					<span style={{ fontSize: '13px', color: 'var(--text-label, #6B7280)' }}>/kWh</span>
-				</div>
-			</div>
-
-			<div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '12px', marginBottom: '24px' }}>
-				{([
-					{ key: 'slot_2206', label: '22:00 – 06:00', desc: 'Off-peak / Night' },
-					{ key: 'slot_0609', label: '06:00 – 09:00', desc: 'Morning Shoulder' },
-					{ key: 'slot_0912', label: '09:00 – 12:00', desc: 'Morning Peak' },
-					{ key: 'slot_1218', label: '12:00 – 18:00', desc: 'Afternoon Peak' },
-					{ key: 'slot_1822', label: '18:00 – 22:00', desc: 'Evening Peak' },
-				] as { key: keyof import('../../hooks/useDashboardSettings').TodRates; label: string; desc: string }[]).map(slot => (
-					<div key={slot.key} style={{ padding: '12px', border: '1px solid var(--card-border, #E5E7EB)', borderRadius: '8px', background: 'var(--card-bg, #F9FAFB)' }}>
-						<Label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-value, #111827)', marginBottom: '2px', display: 'block' }}>
-							{slot.label}
-						</Label>
-						<p style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', margin: '0 0 8px' }}>{slot.desc}</p>
-						<div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-							<span style={{ fontSize: '13px', color: 'var(--text-label, #6B7280)' }}>₹</span>
-							<Input
-								type="number"
-								step="0.01"
-								bsSize="sm"
-								value={(settings.todRates ?? {})[slot.key] ?? 0.00}
-								onChange={e => {
-									const newTod = { ...(settings.todRates ?? {}), [slot.key]: parseFloat(e.target.value) || 0 };
-									updateSettings({ todRates: newTod as import('../../hooks/useDashboardSettings').TodRates });
-									setSaved(false);
-								}}
-								style={{ maxWidth: '85px' }}
-							/>
-							<span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-label, #6B7280)' }}>/kWh</span>
-						</div>
-					</div>
-				))}
-			</div>
 
 			<hr style={{ margin: '32px 0', borderColor: 'var(--divider-color, #e5e7eb)' }} />
 
@@ -1359,13 +1395,46 @@ function DashboardSettingsSection() {
 								}} />
 							</div>
 						</div>
+						<div style={{ marginTop: '16px', borderTop: '1px solid #E5E7EB', paddingTop: '12px' }}>
+							<Label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-value, #111827)', marginBottom: '8px', display: 'block' }}>TOD Slot Rates (Offset ₹/kWh)</Label>
+							<div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '8px' }}>
+								{([
+									{ key: 'slot_2206', label: '22:00–06:00 (Night)' },
+									{ key: 'slot_0609', label: '06:00–09:00 (Morning)' },
+									{ key: 'slot_0912', label: '09:00–12:00 (Morning Peak)' },
+									{ key: 'slot_1218', label: '12:00–18:00 (Afternoon)' },
+									{ key: 'slot_1822', label: '18:00–22:00 (Evening Peak)' },
+								] as { key: keyof import('../../hooks/useDashboardSettings').TodRates; label: string }[]).map(slot => (
+									<div key={slot.key}>
+										<Label style={{ fontSize: '10px', color: 'var(--text-label, #6B7280)', marginBottom: '2px' }}>{slot.label}</Label>
+										<div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+											<span style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)' }}>₹</span>
+											<Input
+												type="number" step="0.01" bsSize="sm"
+												value={(rate.todRates ?? {})[slot.key] ?? 0.00}
+												onChange={e => {
+													const newHistory = [...(settings.rateHistory || [])];
+													newHistory[index] = { 
+														...newHistory[index], 
+														todRates: { ...(newHistory[index].todRates || { slot_2206: 0, slot_0609: 0, slot_0912: 0, slot_1218: 0, slot_1822: 0 }), [slot.key]: parseFloat(e.target.value) || 0 } 
+													};
+													updateSettings({ rateHistory: newHistory });
+													setSaved(false);
+												}}
+											/>
+										</div>
+									</div>
+								))}
+							</div>
+						</div>
 					</div>
 				))}
 
 				<Button color="secondary" outline size="sm" style={{ alignSelf: 'flex-start' }} onClick={() => {
 					const prev = (settings.rateHistory && settings.rateHistory.length > 0) ? settings.rateHistory[settings.rateHistory.length - 1] : {
 						effectiveDate: new Date().toISOString().split('T')[0],
-						energyRate: 7.76, demandChargeRate: 400, wheelingRate: 1.39, facRate: 0.30, electricityDuty: 7.5, taxOnSale: 0.29, contractDemand: 100, tariffCategory: 'Industrial (LT-V B II)', billedDemand: 8
+						energyRate: 7.76, demandChargeRate: 400, wheelingRate: 1.39, facRate: 0.30, electricityDuty: 7.5, taxOnSale: 0.29, contractDemand: 100, tariffCategory: 'Industrial (LT-V B II)', billedDemand: 8,
+						todRates: { slot_2206: 0, slot_0609: 0, slot_0912: -1.94, slot_1218: 0, slot_1822: -1.94 }
 					};
 					updateSettings({
 						rateHistory: [...(settings.rateHistory || []), {
@@ -1434,8 +1503,8 @@ function DashboardSettingsSection() {
 						geotags: [...(settings.geotags || []), {
 							id: Date.now().toString(),
 							label: 'New Device',
-							lat: 28.6139,
-							lng: 77.2090
+							lat: 19.0760,
+							lng: 72.8777
 						}]
 					});
 					setSaved(false);

@@ -100,9 +100,9 @@ export default function Sidebar() {
 					{!collapsed && <span>Groups</span>}
 				</Link>
 
-				<Link to="/meters" className={`nav-item ${isActive('/meters')}`} title="Meters">
+				<Link to="/meters" className={`nav-item ${isActive('/meters')}`} title="Telemetry">
 					<span className="material-symbols-rounded">electric_meter</span>
-					{!collapsed && <span>Meters</span>}
+					{!collapsed && <span>Telemetry</span>}
 				</Link>
 
 				{isAdmin && (

@@ -250,7 +250,7 @@ BEGIN
 	RETURN QUERY
 		SELECT
 			gdm.group_id AS group_id,
-			SUM(readings.reading_rate) AS reading_rate,
+			MAX(readings.reading_rate) AS reading_rate,
 			readings.start_timestamp,
 			readings.end_timestamp
 		FROM meter_line_readings_unit(meter_ids, graphic_unit_id, start_stamp, end_stamp, point_accuracy, -1, -1) readings
@@ -331,7 +331,7 @@ BEGIN
 	RETURN QUERY
 		SELECT
 			gdm.group_id AS group_id,
-			SUM(readings.reading) AS reading,
+			MAX(readings.reading) AS reading,
 			readings.start_timestamp,
 			readings.end_timestamp
 		FROM meter_bar_readings_unit(meter_ids, graphic_unit_id, bar_width_minutes, start_stamp, end_stamp) readings

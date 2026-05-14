@@ -70,13 +70,17 @@ services:
         networks:
             - oed_net
 
-        restart: unless-stopped
+        restart: on-failure
 
-        # Volume mount removed for production to save CPU
+        volumes:
+            - ./:/usr/src/app
+            - /usr/src/app/containers
+            - /usr/src/app/node_modules
+
         # Map the default port.
         ports:
             - "3000:3000" # Should be commented out if you uncomment 80:3000 below.
-            # - "9350:9229" # Debug port — disabled for production to save resources
+            - "9350:9229" # Debug port
             # For production you might want something like:
             # - "80:3000"
             # and comment out the debug port and 3000:3000 line above
@@ -94,7 +98,7 @@ services:
         # Lets docker compose up work right
         # If environment variable install_args is not set then it becomes blank without warning user.
         command: >
-            bash -c "sleep 8 && ./src/scripts/installOED.sh --production"
+            bash -c "sleep 8 && ./src/scripts/installOED.sh"
         # Use this if you are using a docker-compose that is earlier than version 2 and comment out the one above.
         # command: ["bash", "./src/scripts/installOED.sh"]
 

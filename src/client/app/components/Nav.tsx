@@ -72,7 +72,7 @@ export default function Nav({ style }: { style?: React.CSSProperties }) {
 		if (path.startsWith('/report-log')) return 'Report Logs';
 		if (path.startsWith('/users')) return 'Users';
 		if (path.startsWith('/groups')) return 'Groups';
-		if (path.startsWith('/meters')) return 'Meters';
+		if (path.startsWith('/meters')) return 'Telemetry';
 		if (path.startsWith('/geotag')) return 'Geotag';
 		if (path.startsWith('/conversions')) return 'Conversions';
 		if (path.startsWith('/calibration')) return 'Map Calibration';

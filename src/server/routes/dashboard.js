@@ -352,6 +352,11 @@ router.post('/settings', async (req, res) => {
             INSERT INTO global_settings (key, value) VALUES ($1, $2)
             ON CONFLICT (key) DO UPDATE SET value = $2
         `, ['dashboard_settings', JSON.stringify(settings)]);
+        
+        // Re-initialize scheduler with new settings
+        const { initScheduler } = require('../services/billMailer');
+        initScheduler(settings);
+
         res.json({ success: true });
     } catch (e) {
         console.error("Error saving dashboard settings: ", e);
@@ -363,13 +368,22 @@ router.post('/mail-monthly-bill', (req, res) => {
     const { sendMonthlyBill } = require('../services/billMailer');
     const { reportId } = req.body;
 
-    // Respond immediately — email sends in the background
-    res.json({ success: true, message: 'Report email queued. It will be delivered shortly.' });
+    sendMonthlyBill(reportId)
+        .then(() => res.json({ success: true }))
+        .catch(err => res.status(500).json({ error: err.message }));
+});
 
-    // Fire-and-forget: send email asynchronously
-    sendMonthlyBill(reportId).catch(error => {
-        console.error('Background bill email error:', error);
-    });
+router.post('/test-automated-bill', async (req, res) => {
+    try {
+        const { sendMonthlyBill } = require('../services/billMailer');
+        const { log } = require('../log');
+        log.info('[Dashboard] Manual trigger of automated bill calculation requested.');
+        await sendMonthlyBill(null); // Passing null triggers the automated logic
+        res.json({ success: true, message: 'Automated report calculation triggered successfully.' });
+    } catch (e) {
+        console.error("Error triggering manual automated bill: ", e);
+        res.status(500).json({ error: e.message });
+    }
 });
 
 module.exports = router;

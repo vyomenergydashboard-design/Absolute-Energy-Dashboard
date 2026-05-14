@@ -22,6 +22,7 @@ export interface TariffRateConfig {
 	contractDemand: number;
 	tariffCategory: string;
 	billedDemand: number;
+	todRates?: TodRates;
 }
 
 export interface CustomDashboardDevice {
@@ -72,10 +73,14 @@ export interface DashboardSettings {
 	dashboardGraphDays?: number;
 	rateHistory?: TariffRateConfig[];
 	energyBudgetKwh?: number;
-	/** Time-of-Day energy rates (Offset from base rate in ₹/kWh) */
-	todRates?: TodRates;
 	customDashboardDevices?: CustomDashboardDevice[];
 	reportRecipientEmail?: string;
+	reportSchedule?: 'monthly_1st' | 'monthly_15th' | 'weekly_mon' | 'weekly_sun' | 'daily' | 'custom_date';
+	reportDateRange?: 'previous_month' | 'last_30_days' | 'last_7_days' | 'yesterday' | 'custom_range';
+	reportTimeOfDay?: string;
+	reportCustomScheduleDate?: string;
+	reportCustomStartDate?: string;
+	reportCustomEndDate?: string;
 	geotags?: GeotagMarker[];
 }
 
@@ -91,13 +96,6 @@ const defaultSettings: DashboardSettings = {
 	reportKvahMeterId: null,
 	dashboardGraphDays: 1,
 	energyBudgetKwh: 0,
-	todRates: {
-		slot_2206: 0.00,
-		slot_0609: 0.00,
-		slot_0912: -1.94,
-		slot_1218: 0.00,
-		slot_1822: -1.94
-	},
 	rateHistory: [{
 		effectiveDate: '2000-01-01',
 		energyRate: 7.76,
@@ -108,10 +106,19 @@ const defaultSettings: DashboardSettings = {
 		taxOnSale: 0.29,
 		contractDemand: 100,
 		tariffCategory: 'Industrial (LT-V B II)',
-		billedDemand: 8
+		billedDemand: 8,
+		todRates: {
+			slot_2206: 0.00,
+			slot_0609: 0.00,
+			slot_0912: -1.94,
+			slot_1218: 0.00,
+			slot_1822: -1.94
+		}
 	}],
 	customDashboardDevices: [],
 	reportRecipientEmail: '',
+	reportSchedule: 'monthly_1st',
+	reportDateRange: 'previous_month',
 	geotags: []
 };
 
@@ -178,7 +185,6 @@ export function useDashboardSettings() {
 				window.dispatchEvent(new CustomEvent('dashboard-settings-update', { detail: data }));
 			});
 		} else {
-			setSettings(globalSettings!);
 			setIsLoaded(true);
 		}
 
@@ -189,21 +195,25 @@ export function useDashboardSettings() {
 		setSettings(prev => {
 			const next = { ...prev, ...partial };
 			globalSettings = next;
-			
-			// Save to backend
-			fetch('/api/dashboard/settings', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(next)
-			}).catch(err => console.error('Error saving settings', err));
-			
-			// Broadcast to other components
-			window.dispatchEvent(new CustomEvent('dashboard-settings-update', { detail: next }));
 
-			// Also sync to localStorage as secondary backup
-			try {
-				localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-			} catch {}
+			// Perform side-effects outside of the immediate state update cycle
+			// specifically to avoid "Cannot update a component while rendering another"
+			setTimeout(() => {
+				// Save to backend
+				fetch('/api/dashboard/settings', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify(next)
+				}).catch(err => console.error('Error saving settings', err));
+				
+				// Broadcast to other components
+				window.dispatchEvent(new CustomEvent('dashboard-settings-update', { detail: next }));
+
+				// Also sync to localStorage as secondary backup
+				try {
+					localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+				} catch {}
+			}, 0);
 
 			return next;
 		});

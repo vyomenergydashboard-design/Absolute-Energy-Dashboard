@@ -70,7 +70,7 @@ export default function GeotagPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [selectedDevice, setSelectedDevice] = useState<Device | null>(null);
-  const [mapCenter, setMapCenter] = useState<[number, number]>([28.6139, 77.2090]);
+  const [mapCenter, setMapCenter] = useState<[number, number]>([19.0760, 72.8777]);
   const [mapZoom, setMapZoom] = useState(11);
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [heatmapMode, setHeatmapMode] = useState(false);

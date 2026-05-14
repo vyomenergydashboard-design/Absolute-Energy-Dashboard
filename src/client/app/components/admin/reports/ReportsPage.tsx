@@ -65,8 +65,7 @@ function calculateTOD(
 	kvahDataRaw: any[],
 	startDate: string,
 	endDate: string,
-	rateHistory: any[],
-	todRates: import('../../../hooks/useDashboardSettings').TodRates | undefined
+	rateHistory: any[]
 ) {
 	const bucketMap: Record<string, { kwh: number, kvah: number, start: number | null, end: number | null, baseCharges: number, todCharges: number, totalCharges: number }> = {};
 	TOD_ZONES.forEach(z => (bucketMap[z.name] = { kwh: 0, kvah: 0, start: null, end: null, baseCharges: 0, todCharges: 0, totalCharges: 0 }));
@@ -74,6 +73,7 @@ function calculateTOD(
 	const startTs = new Date(`${startDate}T00:00:00+05:30`).getTime();
 
 	const rateConfig = getRateForTimestamp(startTs, rateHistory);
+	const todRates = rateConfig?.todRates;
 	const energyRate = rateConfig ? rateConfig.energyRate : 7.76;
 	const wheelingRate = rateConfig ? rateConfig.wheelingRate : 1.39;
 	const facRate = rateConfig ? rateConfig.facRate : 0.30;
@@ -160,7 +160,7 @@ function calculateTOD(
 		totalUnits += data.kwh;
 	});
 
-	return { bucketMap, currentTariffCategory, currentContractDemand, currentDemandChargeRate, currentBilledDemand, energyRate, wheelingRate, facRate, electricityDutyPct, taxOnSaleRate };
+	return { bucketMap, currentTariffCategory, currentContractDemand, currentDemandChargeRate, currentBilledDemand, energyRate, wheelingRate, facRate, electricityDutyPct, taxOnSaleRate, todRates };
 }
 
 // @ts-ignore
@@ -276,17 +276,17 @@ export default function ReportsPage() {
 			const cleanTodMeterData = makeClean(kwhData.raw);
 			const cleanTodKvahData = makeClean(kvahData.raw);
 
-			const { bucketMap, currentTariffCategory, currentContractDemand, currentDemandChargeRate, currentBilledDemand, energyRate, wheelingRate, facRate, electricityDutyPct, taxOnSaleRate } = calculateTOD(cleanTodMeterData, cleanTodKvahData, startDate, endDate, settings.rateHistory || [], settings.todRates);
+			const { bucketMap, currentTariffCategory, currentContractDemand, currentDemandChargeRate, currentBilledDemand, energyRate, wheelingRate, facRate, electricityDutyPct, taxOnSaleRate, todRates } = calculateTOD(cleanTodMeterData, cleanTodKvahData, startDate, endDate, settings.rateHistory || []);
 
 			const buckets = TOD_ZONES.map(zone => {
 				const data = bucketMap[zone.name];
 				let dynamicTodRate = zone.rate;
-				if (settings.todRates) {
-					if (zone.name === 'Night') dynamicTodRate = settings.todRates.slot_2206;
-					if (zone.name === 'Morning') dynamicTodRate = settings.todRates.slot_0609;
-					if (zone.name === 'Peak Early') dynamicTodRate = settings.todRates.slot_0912;
-					if (zone.name === 'Evening') dynamicTodRate = settings.todRates.slot_1218;
-					if (zone.name === 'Peak Late') dynamicTodRate = settings.todRates.slot_1822;
+				if (todRates) {
+					if (zone.name === 'Night') dynamicTodRate = todRates.slot_2206;
+					if (zone.name === 'Morning') dynamicTodRate = todRates.slot_0609;
+					if (zone.name === 'Peak Early') dynamicTodRate = todRates.slot_0912;
+					if (zone.name === 'Evening') dynamicTodRate = todRates.slot_1218;
+					if (zone.name === 'Peak Late') dynamicTodRate = todRates.slot_1822;
 				}
 				return { ...zone, rate: dynamicTodRate, consumption: data.kwh, baseCharges: data.baseCharges, todCharges: data.todCharges, totalCharges: data.totalCharges, start: data.start, end: data.end };
 			});

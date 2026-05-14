@@ -138,8 +138,8 @@ BEGIN
 	RETURN QUERY
 	SELECT
 		gids.id AS group_id,
-		SUM(cr.curr_use) AS curr_use,
-		SUM(cr.prev_use) AS prev_use
+		MAX(cr.curr_use) AS curr_use,
+		MAX(cr.prev_use) AS prev_use
 	FROM unnest(group_ids) gids(id)
 	INNER JOIN groups_deep_meters gdm ON gdm.group_id = gids.id
 	INNER JOIN meter_compare_readings_unit(meter_ids, graphic_unit_id, curr_start, curr_end, shift) cr

@@ -190,8 +190,8 @@ BEGIN
 
 	RETURN QUERY
 		SELECT
-            --Sum the reading rates of the meters. 
-			SUM(readings.reading_rate) AS reading_rate,
+            --Max the reading rates of the meters. 
+			MAX(readings.reading_rate) AS reading_rate,
 			readings.start_timestamp,
 			readings.end_timestamp
 		-- Call meter_3d_readings_unit that will return the reading rate for the meters in the group that was requested. 

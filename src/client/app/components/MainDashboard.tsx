@@ -422,6 +422,19 @@ export default function DashboardComponents() {
 		? !!customDevice.totalKvahMeterId 
 		: !!selectedDevice);
 
+	const displayMeters = React.useMemo(() => {
+		if (settings.customDashboardDevices && settings.customDashboardDevices.length > 0 && selectedDevice) {
+			const dev = settings.customDashboardDevices.find(d => d.id === selectedDevice);
+			if (dev && dev.name) {
+				return groupedMeters[dev.name] || [];
+			}
+		}
+		if (selectedDevice) {
+			return groupedMeters[selectedDevice] || [];
+		}
+		return filteredMeters;
+	}, [filteredMeters, settings.customDashboardDevices, selectedDevice, groupedMeters]);
+
 	return (
 		<main>
 			<div className="main-grids">
@@ -629,7 +642,7 @@ export default function DashboardComponents() {
 							<h1 className="card-title" style={{ fontSize: '14px', color: isDarkMode ? '#e2e8f0' : '#111111', margin: 0, fontWeight: 600 }}>Telemetry List</h1>
 							<div className="energy-status" style={{ background: isDarkMode ? 'rgba(139, 92, 246, 0.2)' : 'rgba(139, 92, 246, 0.1)', padding: '4px 10px', borderRadius: '4px' }}>
 								<span className="energy-status-text" style={{ color: isDarkMode ? '#C4B5FD' : '#7C3AED', fontSize: '11px', fontWeight: 600 }}>
-									{filteredMeters.length} Active Telemetries
+									{displayMeters.length} Active Telemetries
 								</span>
 							</div>
 						</div>
@@ -643,16 +656,13 @@ export default function DashboardComponents() {
 									return selectedDevice || 'All Devices';
 								})()}
 							</h2>
-							<span style={{ fontSize: '12px', color: isDarkMode ? '#9CA3AF' : '#6B7280' }}>
-								{filteredMeters.length} Telemetry
-							</span>
 						</div>
 						<div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px', paddingBottom: '8px', borderBottom: isDarkMode ? '1px solid rgba(255,255,255,0.1)' : '1px solid #E5E7EB' }}>
 							<span style={{ fontSize: '12px', color: isDarkMode ? '#e2e8f0' : '#4B5563', fontWeight: 500 }}>Telemetry Name</span>
 							<span style={{ fontSize: '12px', color: isDarkMode ? '#e2e8f0' : '#4B5563', fontWeight: 500 }}>Status</span>
 						</div>
 						<div className="meter-list-container" style={{ overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '8px' }}>
-							{filteredMeters.map((meter, index) => {
+							{displayMeters.map((meter, index) => {
 								const colors = ['#3B82F6', '#EC4899', '#06B6D4', '#8B5CF6', '#10B981', '#F59E0B'];
 								const color = isDarkMode ? colors[index % colors.length] : '#3B82F6';
 								return (
@@ -665,7 +675,7 @@ export default function DashboardComponents() {
 									</div>
 								);
 							})}
-							{filteredMeters.length === 0 && (
+							{displayMeters.length === 0 && (
 								<p style={{ color: '#6B7280', fontSize: '13px', padding: '10px 0' }}>No telemetry found.</p>
 							)}
 						</div>

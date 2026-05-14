@@ -10,7 +10,6 @@ import { selectIsAdmin } from '../../redux/slices/currentUserSlice';
 import { selectVisibleMeterAndGroupData } from '../../redux/selectors/adminSelectors';
 import '../../styles/card-page.css';
 import TooltipMarkerComponent from '../TooltipMarkerComponent';
-import CreateMeterModalComponent from './CreateMeterModalComponent';
 import MeterViewComponent from './MeterViewComponent';
 import { authApi, authPollInterval } from '../../redux/api/authApi';
 import { titleStyle, tooltipBaseStyle } from '../../styles/modalStyle';
@@ -34,11 +33,6 @@ export default function MetersDetailComponent() {
 			<TooltipHelpComponent page='meters' />
 
 			<div className='container-fluid'>
-				{isAdmin &&
-					<div className="edit-btn">
-						<CreateMeterModalComponent />
-					</div>
-				}
 				{
 					<div className="card-container">
 						{/* Create a MeterViewComponent for each MeterData in Meters State */}
