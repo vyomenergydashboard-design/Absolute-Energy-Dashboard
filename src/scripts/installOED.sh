@@ -71,7 +71,7 @@ if [ -f "$nodeHiddenLockFile" ] && [ "$nodeHiddenLockFile" -nt "$packageFile" ] 
 fi
 
 # Install NPM dependencies
-if [ "$keep_node_modules" == "yes" ]; then
+if [ "$keep_node_modules" == "yes" ] || [ "$OED_SKIP_INSTALL" == "yes" ]; then
 	printf "\n%s\n\n" "skipping NPM install as requested or because node_modules seems up to date"
 else
 	printf "\n%s\n\n" "NPM install..."
