@@ -30,6 +30,7 @@ router.get('/stats', async (req, res) => {
                 JOIN meters m ON r.meter_id = m.id
                 JOIN units u ON m.unit_id = u.id
                 WHERE u.name ILIKE '%kwh%' {METER_FILTER} ${sourceFilter}
+                AND r.start_timestamp > NOW() - INTERVAL '3 days'
                 ORDER BY r.meter_id, r.start_timestamp DESC
             ) latest;
         `;
@@ -71,6 +72,7 @@ router.get('/stats', async (req, res) => {
                 JOIN meters m ON r.meter_id = m.id
                 JOIN units u ON m.unit_id = u.id
                 WHERE u.name ILIKE '%kvah%' {METER_FILTER} ${sourceFilter}
+                AND r.start_timestamp > NOW() - INTERVAL '3 days'
                 ORDER BY r.meter_id, r.start_timestamp DESC
             ) latest;
         `;
@@ -101,6 +103,7 @@ router.get('/stats', async (req, res) => {
                         FROM readings r
                         JOIN meters m ON r.meter_id = m.id
                         WHERE 1=1 AND r.reading IS NOT NULL ${pfMeterFilter} ${sourceFilter}
+                        AND r.start_timestamp > NOW() - INTERVAL '3 days'
                         ORDER BY r.meter_id, r.start_timestamp DESC
                     ) latest;
                 `);
@@ -142,6 +145,7 @@ router.get('/stats', async (req, res) => {
                 JOIN meters m ON r.meter_id = m.id
                 JOIN units u ON m.unit_id = u.id
                 WHERE (u.name ILIKE '%kwh%' OR u.name ILIKE '%kw%') ${demandMeterFilter} ${sourceFilter}
+                  AND r.start_timestamp > NOW() - INTERVAL '2 hours'
                   AND r.start_timestamp IS NOT NULL
             )
             SELECT 
