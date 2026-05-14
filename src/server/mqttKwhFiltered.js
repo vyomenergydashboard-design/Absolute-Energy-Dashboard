@@ -394,7 +394,9 @@ async function startMqttClient() {
 
     const nowOuter = Date.now();
     if (nowOuter - lastLogTime > 5000) {
-      console.log(`\n[MQTT DEBUG] Received data from ${topic}\nPayload Preview: ${messageStr.slice(0, 150)}...\n`);
+      if (process.env.OED_PRODUCTION !== 'yes') {
+        console.log(`\n[MQTT DEBUG] Received data from ${topic}\nPayload Preview: ${messageStr.slice(0, 150)}...\n`);
+      }
       lastLogTime = nowOuter;
     }
 
