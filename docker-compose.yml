@@ -64,7 +64,6 @@ services:
             # - OED_SUBDIR=/subdir/
             # Set the correct build environment.
             - NODE_OPTIONS=--dns-result-order=ipv4first --max-old-space-size=3072
-            - OED_SKIP_INSTALL=yes
         build:
             context: ./
             dockerfile: ./containers/web/Dockerfile
@@ -72,11 +71,14 @@ services:
             - oed_net
 
         restart: unless-stopped
-        # Volume mount removed for production to save CPU
+        # Volume mount disabled for production
+        # volumes:
+        #     - ./:/usr/src/app
+        #     - /usr/src/app/node_modules # prevent overwriting container node_modules with host's
         # Map the default port.
         ports:
             - "3000:3000" # Should be commented out if you uncomment 80:3000 below.
-            # - "9350:9229" # Debug port — disabled for production to save resources
+            # - "9350:9229" # Debug port — enabled for development
             # For production you might want something like:
             # - "80:3000"
             # and comment out the debug port and 3000:3000 line above
@@ -94,7 +96,7 @@ services:
         # Lets docker compose up work right
         # If environment variable install_args is not set then it becomes blank without warning user.
         command: >
-            bash -c "sleep 8 && ./src/scripts/installOED.sh --production --keep_node_modules"
+            bash -c "sleep 8 && ./src/scripts/installOED.sh"
         # Use this if you are using a docker-compose that is earlier than version 2 and comment out the one above.
         # command: ["bash", "./src/scripts/installOED.sh"]
 

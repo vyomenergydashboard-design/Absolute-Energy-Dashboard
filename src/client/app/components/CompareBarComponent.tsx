@@ -105,17 +105,15 @@ const CompareBarComponent: React.FC<CompareBarComponentProps> = ({ entity }) => 
 	// Thus, this may not be the reason but for now it is fixed as indicated.
 	// getStartTimestamp() and getEndTimestamp() should return a moment object in UTC so it is fine to use. It could only be
 	// null if it is unbounded but that should never happen with a compare interval.
-	const thisStartTime = moment.utc(compareTimeInterval.getStartTimestamp().format('YYYY-MM-DD HH:mm:ss') + '+00:00');
-	// Only do to start of the hour since OED is using hourly data so fractions of an hour are not given.
-	// The start time is always midnight so this is not needed.
-	const thisEndTime = moment.utc(compareTimeInterval.getEndTimestamp().startOf('hour').format('YYYY-MM-DD HH:mm:ss') + '+00:00');
+	const thisStartTime = compareTimeInterval.getStartTimestamp();
+	const thisEndTime = compareTimeInterval.getEndTimestamp().startOf('hour');
 
 	// The desired label times for this interval that is internationalized and shows day of week, date and time with hours.
-	const thisStartTimeLabel: string = thisStartTime.format('llll');
-	const thisEndTimeLabel: string = thisEndTime.format('llll');
+	const thisStartTimeLabel: string = thisStartTime.local().format('llll');
+	const thisEndTimeLabel: string = thisEndTime.local().format('llll');
 	// The desired label times for last interval that is earlier by the compareShift.
-	const lastStartTimeLabel: string = thisStartTime.subtract(compareShift).format('llll');
-	const LastEndTimeLabel: string = thisEndTime.subtract(compareShift).format('llll');
+	const lastStartTimeLabel: string = thisStartTime.clone().subtract(compareShift).local().format('llll');
+	const LastEndTimeLabel: string = thisEndTime.clone().subtract(compareShift).local().format('llll');
 	// X axis label tells the user what time period they are looking at. Label A & B so easier for user to know which applies to which bar.
 	// The same A/B labels are used below for the x: value in the plot.
 	const xTitle: string = `${lastStartTimeLabel} -<br> ${LastEndTimeLabel} (A) &<br>${thisStartTimeLabel} -<br> ${thisEndTimeLabel} (B)`;

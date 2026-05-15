@@ -75,7 +75,7 @@ if [ "$keep_node_modules" == "yes" ] || [ "$OED_SKIP_INSTALL" == "yes" ]; then
 	printf "\n%s\n\n" "skipping NPM install as requested or because node_modules seems up to date"
 else
 	printf "\n%s\n\n" "NPM install..."
-	npm ci --loglevel=warn
+	npm install --loglevel=warn --legacy-peer-deps
 	if [ $? == 0 ]; then
 		printf "\n%s\n\n" "NPM install finished."
 	else

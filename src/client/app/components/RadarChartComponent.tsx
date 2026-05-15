@@ -132,9 +132,9 @@ export default function RadarChartComponent() {
 					readings.forEach(reading => {
 						// As usual, we want to interpret the readings in UTC. We lose the timezone as these start/endTimestamp
 						// are equivalent to Unix timestamp in milliseconds.
-						const st = moment.utc(reading.startTimestamp);
+						const st = moment(reading.startTimestamp);
 						// Time reading is in the middle of the start and end timestamp
-						const timeReading = st.add(moment.utc(reading.endTimestamp).diff(st) / 2);
+						const timeReading = st.clone().add(moment(reading.endTimestamp).diff(st) / 2);
 						// The angular value is the date, internationalized.
 						const thetaVal = timeReading.format('ddd, ll LTS');
 						thetaData.push(thetaVal);

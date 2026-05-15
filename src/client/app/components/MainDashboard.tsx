@@ -392,11 +392,13 @@ export default function DashboardComponents() {
 		const hasKw = /(?:^|[_/\s])kw(?:$|[_/\s])/i.test(combined) && !hasKwh;
 		const hasKva = /(?:^|[_/\s])kva(?:$|[_/\s])/i.test(combined) && !hasKvah;
 		const hasKvar = /kvar/i.test(combined);
+		const hasThd = /(?:^|[_/\s])thd(?:$|[_/\s])/i.test(combined);
 
 		if (hasCurrent && !hasVoltage && !hasKwh && !hasPF) return 'Current';
 		if (hasVoltage && !hasCurrent && !hasKwh && !hasPF) return 'Voltage';
 		if (hasPF && !hasKwh && !hasVoltage && !hasCurrent) return 'Power Factor';
 		if (hasFreq && !hasKwh && !hasVoltage && !hasCurrent) return 'Frequency';
+		if (hasThd && !hasKwh && !hasVoltage && !hasCurrent) return 'THD';
 		if (hasKvah) return 'Apparent Energy (kVAh)';
 		if (hasKwh) return 'Energy Consumption';
 		if (hasKva) return 'Apparent Power (kVA)';
@@ -786,7 +788,7 @@ export default function DashboardComponents() {
 									<div className="card-icon" style={{ backgroundColor: isDarkMode ? '#8B5CF6' : 'var(--load-util-color)' }}>
 										<span className="material-symbols-rounded">electric_bolt</span>
 									</div>
-									<h1 className="card-title" style={{ fontSize: '14px', color: isDarkMode ? '#e2e8f0' : '#111111', margin: 0, fontWeight: 600 }}>Energy Consumption</h1>
+									<h1 className="card-title" style={{ fontSize: '14px', color: isDarkMode ? '#e2e8f0' : '#111111', margin: 0, fontWeight: 600 }}>{graphLabel}</h1>
 								</div>
 								<div className="energy-graph-stat">
 									<div className="energy-graph-cont" style={{ display: 'flex', alignItems: 'center', gap: '6px', background: isDarkMode ? 'rgba(255,255,255,0.05)' : '#F3F4F6', padding: '6px 12px', borderRadius: '16px', border: isDarkMode ? '1px solid rgba(255,255,255,0.1)' : '1px solid #E5E7EB' }}>

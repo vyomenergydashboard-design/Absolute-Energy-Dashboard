@@ -3,7 +3,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 import { debounce } from 'lodash';
-import { utc } from 'moment';
+import moment from 'moment';
 import { PlotRelayoutEvent } from 'plotly.js';
 import * as React from 'react';
 import Plot from 'react-plotly.js';
@@ -191,8 +191,8 @@ export default function LineChartComponent() {
 		[data]
 	);
 
-	const minX = allX.length ? utc(allX.reduce((a, b) => utc(a).isBefore(utc(b)) ? a : b)) : undefined;
-	const maxX = allX.length ? utc(allX.reduce((a, b) => utc(a).isAfter(utc(b)) ? a : b)) : undefined;
+	const minX = allX.length ? moment(allX.reduce((a, b) => moment(a).isBefore(moment(b)) ? a : b)) : undefined;
+	const maxX = allX.length ? moment(allX.reduce((a, b) => moment(a).isAfter(moment(b)) ? a : b)) : undefined;
 
 	React.useEffect(() => {
 		if (minX && maxX) {
@@ -210,8 +210,8 @@ export default function LineChartComponent() {
 		(e: PlotRelayoutEvent) => {
 			// Handle X-Axis changes (Time)
 			if (e['xaxis.range[0]'] && e['xaxis.range[1]']) {
-				const startTS = utc(e['xaxis.range[0]']);
-				const endTS = utc(e['xaxis.range[1]']);
+				const startTS = moment(e['xaxis.range[0]']);
+				const endTS = moment(e['xaxis.range[1]']);
 				const workingTimeInterval = new TimeInterval(startTS, endTS);
 				dispatch(updateSliderRange(workingTimeInterval));
 			}
@@ -219,7 +219,7 @@ export default function LineChartComponent() {
 				const range = e['xaxis.range']!;
 				const startTS = range && range[0];
 				const endTS = range && range[1];
-				dispatch(updateSliderRange(new TimeInterval(utc(startTS), utc(endTS))));
+				dispatch(updateSliderRange(new TimeInterval(moment(startTS), moment(endTS))));
 			} else if (e['xaxis.autorange'] === true || (e as any)['autorange'] === true) {
 				dispatch(updateSliderRange(TimeInterval.unbounded()));
 			}
@@ -250,11 +250,11 @@ export default function LineChartComponent() {
 				const traceMin = trace.x[0] as string;
 				const traceMax = trace.x[trace.x.length - 1] as string;
 				// Update minX if this is the first trace or has an earlier date
-				if (minDate === '' || utc(traceMin).isBefore(utc(minDate))) {
+				if (minDate === '' || moment(traceMin).isBefore(moment(minDate))) {
 					minDate = traceMin;
 				}
 				// Update maxX if this is the first trace or has a later date
-				if (maxDate === '' || utc(traceMax).isAfter(utc(maxDate))) {
+				if (maxDate === '' || moment(traceMax).isAfter(moment(maxDate))) {
 					maxDate = traceMax;
 				}
 			}

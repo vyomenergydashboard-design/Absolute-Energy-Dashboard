@@ -120,7 +120,7 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 				if (timestamp != null && reading != null) {
 					const tsMs = new Date(String(timestamp)).getTime();
 					if (!isNaN(tsMs) && tsMs >= thresholdMs) {
-						x.push(new Date(tsMs).toISOString());
+						x.push(moment(tsMs).format('YYYY-MM-DD HH:mm:ss'));
 						y.push(Number(reading));
 					}
 				}

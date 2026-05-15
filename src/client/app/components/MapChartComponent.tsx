@@ -195,11 +195,9 @@ export default function MapChartComponent() {
 								} else {
 									// only display a range of dates for the hover text if there is more than one day in the range
 									// Shift to UTC since want database time not local/browser time which is what moment does.
-									timeReading = `${moment.utc(mapReading.startTimestamp).format('ll')}`;
+									timeReading = `${moment(mapReading.startTimestamp).format('ll')}`;
 									if (mapDuration.asDays() != 1) {
-										// subtracting one extra day caused by day ending at midnight of the next day.
-										// Going from DB unit timestamp that is UTC so force UTC with moment, as usual.
-										timeReading += ` - ${moment.utc(mapReading.endTimestamp).subtract(1, 'days').format('ll')}`;
+										timeReading += ` - ${moment(mapReading.endTimestamp).subtract(1, 'days').format('ll')}`;
 									}
 									// The value for the circle is the average daily usage.
 									averagedReading = mapReading.reading / mapDuration.asDays();
@@ -264,11 +262,9 @@ export default function MapChartComponent() {
 									size.push(0);
 								} else {
 									// only display a range of dates for the hover text if there is more than one day in the range
-									timeReading = `${moment.utc(mapReading.startTimestamp).format('ll')}`;
+									timeReading = `${moment(mapReading.startTimestamp).format('ll')}`;
 									if (mapDuration.asDays() != 1) {
-										// subtracting one extra day caused by day ending at midnight of the next day.
-										// Going from DB unit timestamp that is UTC so force UTC with moment, as usual.
-										timeReading += ` - ${moment.utc(mapReading.endTimestamp).subtract(1, 'days').format('ll')}`;
+										timeReading += ` - ${moment(mapReading.endTimestamp).subtract(1, 'days').format('ll')}`;
 									}
 									// The value for the circle is the average daily usage.
 									averagedReading = mapReading.reading / mapDuration.asDays();

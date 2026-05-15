@@ -40,8 +40,8 @@ export const PlotOED = (props: OEDPlotProps) => {
 			if (e['xaxis.range[0]'] && e['xaxis.range[1]']) {
 				// The event signals changes in the user's interaction with the graph.
 				// this will automatically trigger a refetch due to updating a query arg.
-				const startTS = moment.utc(e['xaxis.range[0]']);
-				const endTS = moment.utc(e['xaxis.range[1]']);
+				const startTS = moment(e['xaxis.range[0]']);
+				const endTS = moment(e['xaxis.range[1]']);
 				const workingTimeInterval = new TimeInterval(startTS, endTS);
 				dispatch(changeSliderRange(workingTimeInterval));
 			}

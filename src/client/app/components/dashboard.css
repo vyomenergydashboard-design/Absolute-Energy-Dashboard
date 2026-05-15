@@ -2492,8 +2492,12 @@ body.dark-mode [class*="__placeholder"] {
     color: #6e7681 !important;
 }
 body.dark-mode [class*="__input-container"],
+body.dark-mode [class*="__input-container"] input,
 body.dark-mode [class*="__input"] {
     color: #e6edf3 !important;
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
 }
 body.dark-mode [class*="__indicator-separator"] {
     background-color: #30363d !important;
