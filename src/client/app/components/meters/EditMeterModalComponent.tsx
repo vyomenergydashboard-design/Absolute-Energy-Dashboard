@@ -757,11 +757,11 @@ export default function EditMeterModalComponent(props: EditMeterModalComponentPr
 								onChange={e => {handleStringChange(e);}}
 								placeholder='YYYY-MM-DD HH:MM:SS'
 								required value={localMeterEdits.minDate}
-								invalid={!moment(localMeterEdits.minDate).isValid()
-									|| !moment(localMeterEdits.minDate).isSameOrAfter(MIN_DATE_MOMENT)
-									|| !moment(localMeterEdits.minDate).isSameOrBefore(moment(localMeterEdits.maxDate))} />
+								invalid={!moment.utc(localMeterEdits.minDate).isValid()
+									|| !moment.utc(localMeterEdits.minDate).isSameOrAfter(MIN_DATE_MOMENT)
+									|| !moment.utc(localMeterEdits.minDate).isSameOrBefore(moment.utc(localMeterEdits.maxDate))} />
 							<FormFeedback>
-								<FormattedMessage id="error.bounds" values={{ min: MIN_DATE, max: moment(localMeterEdits.maxDate).utc().format() }} />
+								<FormattedMessage id="error.bounds" values={{ min: MIN_DATE, max: moment.utc(localMeterEdits.maxDate).utc().format() }} />
 							</FormFeedback>
 						</FormGroup></Col>
 						{/* maxDate input */}
@@ -775,9 +775,9 @@ export default function EditMeterModalComponent(props: EditMeterModalComponentPr
 								onChange={e => {handleStringChange(e);}}
 								placeholder='YYYY-MM-DD HH:MM:SS'
 								required value={localMeterEdits.maxDate}
-								invalid={!moment(localMeterEdits.maxDate).isValid()
-									|| !moment(localMeterEdits.maxDate).isSameOrBefore(MAX_DATE_MOMENT)
-									|| !moment(localMeterEdits.maxDate).isSameOrAfter(moment(localMeterEdits.minDate))} />
+								invalid={!moment.utc(localMeterEdits.maxDate).isValid()
+									|| !moment.utc(localMeterEdits.maxDate).isSameOrBefore(MAX_DATE_MOMENT)
+									|| !moment.utc(localMeterEdits.maxDate).isSameOrAfter(moment.utc(localMeterEdits.minDate))} />
 							<FormFeedback>
 								<FormattedMessage id="error.bounds" values={{ min: moment(localMeterEdits.minDate).utc().format(), max: MAX_DATE }} />
 							</FormFeedback>
@@ -916,10 +916,10 @@ const isValidMeter = (localMeterEdits: MeterData) => {
 		localMeterEdits.minVal >= MIN_VAL &&
 		localMeterEdits.minVal <= localMeterEdits.maxVal &&
 		localMeterEdits.maxVal <= MAX_VAL &&
-		moment(localMeterEdits.minDate).isValid() &&
-		moment(localMeterEdits.maxDate).isValid() &&
-		moment(localMeterEdits.minDate).isSameOrAfter(MIN_DATE_MOMENT) &&
-		moment(localMeterEdits.minDate).isSameOrBefore(moment(localMeterEdits.maxDate)) &&
-		moment(localMeterEdits.maxDate).isSameOrBefore(MAX_DATE_MOMENT) &&
+		moment.utc(localMeterEdits.minDate).isValid() &&
+		moment.utc(localMeterEdits.maxDate).isValid() &&
+		moment.utc(localMeterEdits.minDate).isSameOrAfter(MIN_DATE_MOMENT) &&
+		moment.utc(localMeterEdits.minDate).isSameOrBefore(moment.utc(localMeterEdits.maxDate)) &&
+		moment.utc(localMeterEdits.maxDate).isSameOrBefore(MAX_DATE_MOMENT) &&
 		(localMeterEdits.maxError >= 0 && localMeterEdits.maxError <= MAX_ERRORS);
 };

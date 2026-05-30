@@ -27,6 +27,7 @@
 		"noImplicitAny": true,
 		"strictNullChecks": true,
 		"noUnusedLocals": false,
+		"skipLibCheck": true
 	},
 	"include": [
 		"./src/client/app/**/*"

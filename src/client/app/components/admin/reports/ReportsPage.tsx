@@ -180,7 +180,7 @@ export default function ReportsPage() {
 
 	const METER_ID = settings.reportMeterId || 16;
 	const selectedMeter = allMeters?.find(m => m.id === METER_ID);
-	const meterName = selectedMeter ? (selectedMeter.identifier || selectedMeter.name) : '055-X1807184';
+	const meterName = selectedMeter ? (selectedMeter.name || selectedMeter.identifier) : '055-X1807184';
 
 	const [startDate, setStartDate] = React.useState<string>(() => {
 		const d = new Date(); d.setDate(1);
@@ -596,7 +596,7 @@ export default function ReportsPage() {
 						>
 							<option value="">Auto-detect KVAH sibling</option>
 							{allMeters?.slice().sort((a, b) => (a.identifier || '').localeCompare(b.identifier || '')).map(m => (
-								<option key={m.id} value={m.id}>{m.identifier || m.name}</option>
+								<option key={m.id} value={m.id}>{m.name || m.identifier}</option>
 							))}
 						</select>
 					</div>

@@ -337,7 +337,7 @@ export default function DashboardComponents() {
 	const groupedMeters = React.useMemo(() => {
 		const groups: Record<string, typeof filteredMeters> = {};
 		filteredMeters.forEach(meter => {
-			const device = getDeviceFromIdentifier(meter.identifier);
+			const device = getDeviceFromIdentifier(meter.identifier, meter.name);
 			if (!groups[device]) groups[device] = [];
 			groups[device].push(meter);
 		});
@@ -624,16 +624,21 @@ export default function DashboardComponents() {
 									</div>
 									<div style={{ height: '1px', background: isDarkMode ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)', width: '100%' }} />
 									<div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-										<p style={{ fontSize: '11px', color: isDarkMode ? '#6B7280' : '#9CA3AF', margin: 0, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Current Reading</p>
-										<p style={{ fontSize: '16px', color: isDarkMode ? '#ffffff' : '#111111', margin: 0, fontWeight: 700, textShadow: isDarkMode ? '0 0 10px rgba(255,255,255,0.2)' : 'none' }}>{isTotalKvahMapped ? stats.totalKvah : '—'} <span style={{ fontSize: '11px', fontWeight: 500, color: isDarkMode ? '#9CA3AF' : '#6B7280' }}>kVAh</span></p>
-									</div>
-									<div style={{ height: '1px', background: isDarkMode ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)', width: '100%' }} />
-									<div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
 										<p style={{ fontSize: '11px', color: isDarkMode ? '#6B7280' : '#9CA3AF', margin: 0, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Budget Utilization</p>
 										<p style={{ fontSize: '20px', color: isDarkMode ? '#00F2EA' : '#2563EB', margin: 0, fontWeight: 800, letterSpacing: '-0.5px', textShadow: isDarkMode ? '0 0 12px rgba(0,242,234,0.3)' : 'none' }}>
 											₹{((parseFloat(stats.monthlyConsumption || '0')) * (stats.energyRate || 0)).toFixed(2)}
 										</p>
-										<p style={{ fontSize: '10px', color: isDarkMode ? '#4B5563' : '#9CA3AF', margin: 0, opacity: 0.8 }}>({stats.monthlyConsumption || 0} Units × ₹{stats.energyRate || 0})</p>
+										<p style={{ fontSize: '13px', color: '#ffffff', margin: 0, opacity: 1 }}>({stats.monthlyConsumption || 0} Units × ₹{stats.energyRate || 0})</p>
+									</div>
+									<div style={{ height: '1px', background: isDarkMode ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)', width: '100%' }} />
+									<div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+										<p style={{ fontSize: '11px', color: isDarkMode ? '#6B7280' : '#9CA3AF', margin: 0, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Current Reading</p>
+										<p style={{ fontSize: '16px', color: isDarkMode ? '#ffffff' : '#111111', margin: 0, fontWeight: 700, textShadow: isDarkMode ? '0 0 10px rgba(255,255,255,0.2)' : 'none' }}>
+											{isTotalKvahMapped ? stats.totalKvah : (isTotalKwhMapped ? stats.totalKwh : '—')}{' '}
+											<span style={{ fontSize: '11px', fontWeight: 500, color: isDarkMode ? '#9CA3AF' : '#6B7280' }}>
+												{isTotalKvahMapped ? 'kVAh' : (isTotalKwhMapped ? 'kWh' : 'Units')}
+											</span>
+										</p>
 									</div>
 								</div>
 							</div>
@@ -671,7 +676,7 @@ export default function DashboardComponents() {
 									<div key={meter.topic || meter.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0' }}>
 										<div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
 											<span className="material-symbols-rounded" style={{ color: color, fontSize: '16px' }}>offline_bolt</span>
-											<span style={{ fontSize: '13px', color: isDarkMode ? '#ffffff' : '#111111' }}>{meter.metric_name || (meter.topic ? meter.topic.split('/').pop() : meter.name || 'Unknown Telemetry')}</span>
+											<span style={{ fontSize: '13px', color: isDarkMode ? '#ffffff' : '#111111' }}>{(meter.name && meter.name !== meter.identifier) ? meter.name : (meter.metric_name || (meter.topic ? meter.topic.split('/').pop() : meter.name || 'Unknown Telemetry'))}</span>
 										</div>
 										<span style={{ fontSize: '11px', color: '#10b981', fontWeight: 600, letterSpacing: '0.5px' }}>ACTIVE</span>
 									</div>

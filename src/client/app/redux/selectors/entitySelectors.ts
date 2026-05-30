@@ -32,10 +32,10 @@ export const selectDefaultGraphicUnitFromEntity = (entity: MeterData | GroupData
 };
 // fallback to name if no identifier
 export const selectNameFromEntity = (entity: MeterData | GroupData | UnitData) => {
-	if (entity && 'identifier' in entity && entity.identifier) {
-		return entity.identifier;
-	} else if (entity && 'name' in entity && entity.name) {
+	if (entity && 'name' in entity && entity.name) {
 		return entity.name;
+	} else if (entity && 'identifier' in entity && entity.identifier) {
+		return entity.identifier;
 	} else {
 		// Users May Possibly receive data for meters with neither identifier, or name so empty.
 		return '';

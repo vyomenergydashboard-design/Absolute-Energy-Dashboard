@@ -43,9 +43,9 @@ export const selectPossibleMeterUnits = createAppSelector(
 	[selectAllUnits, (state, locale) => locale],
 	(unitData, locale) => {
 		let possibleMeterUnits = new Set<UnitData>();
-		// The meter unit can be any unit of type meter.
+		// The meter unit can be any unit of type meter or unit.
 		unitData.forEach(unit => {
-			if (unit.typeOfUnit == UnitType.meter) {
+			if (unit.typeOfUnit == UnitType.meter || unit.typeOfUnit == UnitType.unit) {
 				possibleMeterUnits.add(unit);
 			}
 		});

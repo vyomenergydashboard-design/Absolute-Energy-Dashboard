@@ -7,11 +7,18 @@
  * For identifiers like "EM1/kWh_Import", the device is "EM1".
  * For identifiers without a "/", the device is "Other".
  */
-export function getDeviceFromIdentifier(identifier: string): string {
-	if (!identifier) return 'Other';
-	const slashIndex = identifier.indexOf('/');
+export function getDeviceFromIdentifier(identifier: string, name?: string): string {
+	const source = (name && name.includes('/')) ? name : identifier;
+	if (!source) return 'Other';
+	const slashIndex = source.indexOf('/');
 	if (slashIndex > 0) {
-		return identifier.substring(0, slashIndex);
+		return source.substring(0, slashIndex);
+	}
+	if (identifier) {
+		const idSlashIndex = identifier.indexOf('/');
+		if (idSlashIndex > 0) {
+			return identifier.substring(0, idSlashIndex);
+		}
 	}
 	return 'Other';
 }

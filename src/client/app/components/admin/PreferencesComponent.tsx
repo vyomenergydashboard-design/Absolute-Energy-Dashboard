@@ -515,6 +515,7 @@ const formGroupStyle: React.CSSProperties = {
 interface MeterOption {
 	label: string;
 	value: number;
+	identifier: string;
 }
 
 const dashboardSelectStyles: StylesConfig<any, any> = {
@@ -661,8 +662,9 @@ function DashboardSettingsSection() {
 		return allMeters
 			.filter(m => m.enabled)
 			.map(m => ({
-				label: m.identifier || m.name || `Meter #${m.id}`,
-				value: m.id
+				label: m.name || m.identifier || `Meter #${m.id}`,
+				value: m.id,
+				identifier: m.identifier
 			}))
 			.sort((a, b) => a.label.localeCompare(b.label));
 	}, [allMeters]);
@@ -1036,7 +1038,7 @@ function DashboardSettingsSection() {
 					// Filter meter options to only show telemetries for the selected device
 					const deviceMeterOptions = device.name && device.name !== 'New Device'
 						? meterOptions.filter(o => {
-							const meterDevice = getDevice(o.label);
+							const meterDevice = getDevice(o.identifier);
 							return meterDevice === device.name;
 						})
 						: meterOptions;

@@ -181,6 +181,15 @@ const { ensureConversionsExist } = require('./services/graph/initializeConversio
 		const conn = getConnection();
 		await ensureConversionsExist(conn);
 
+		// Ensure performance indexes are applied on startup
+		try {
+			const { sqlFile } = require('./db');
+			await conn.none(sqlFile('reading/add_performance_indexes.sql'));
+			log.info('Startup: Performance indexes verified/applied.');
+		} catch (idxErr) {
+			log.warn('Startup: Could not verify performance indexes:', idxErr.message);
+		}
+
 		// Start optimized background tasks (View refreshes, etc.)
 		const scheduler = require('./services/backgroundScheduler');
 		scheduler.start();

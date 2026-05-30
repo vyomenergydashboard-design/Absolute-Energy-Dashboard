@@ -67,6 +67,14 @@ async function getOrCreateUnit(unitName = 'unitless') {
 function parseIdentifierMetadata(identifier) {
   const text = identifier.toLowerCase();
 
+  if (text.includes('thd') || text.includes('unbalanced')) {
+    return {
+      unit: '%',
+      meterType: 'other',
+      displayName: identifier
+    };
+  }
+
   const UNIT_TOKENS = [
     // ENERGY (longest wins)
     { token: 'kvarh', unit: 'kVArh' },
@@ -86,6 +94,7 @@ function parseIdentifierMetadata(identifier) {
     // OTHER
     { token: 'pf', unit: 'PF' },
     { token: 'thd', unit: '%' },
+    { token: 'unbalanced', unit: '%' },
     { token: 'temp', unit: '°C' },
     { token: 'flow', unit: 'm³/h' },
     { token: 'pressure', unit: 'Pa' },
@@ -307,7 +316,7 @@ async function startMqttClient() {
     .filter(f => f.length > 0);
 
   const meterMap = {};
-  const REFRESH_INTERVAL = 120000; // 2 minutes
+  const REFRESH_INTERVAL = parseInt(process.env.OED_MQTT_REFRESH_INTERVAL, 10) || 900000; // 15 minutes (default) - massive CPU saver on AWS!
 
   currentClient.on('connect', () => {
     console.log('MQTT CONNECTED to', options.host);

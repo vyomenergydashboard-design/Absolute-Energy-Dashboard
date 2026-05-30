@@ -37,8 +37,8 @@ services:
     web:
         # Configuration variables for the app.
         environment:
-            - OED_PRODUCTION=yes
-            - NODE_ENV=production
+            - OED_PRODUCTION=no
+            - NODE_ENV=development
             - OED_SERVER_PORT=3000
             - OED_DB_USER=oed
             - OED_DB_DATABASE=oed
@@ -71,10 +71,10 @@ services:
             - oed_net
 
         restart: unless-stopped
-        # Volume mount disabled for production
-        # volumes:
-        #     - ./:/usr/src/app
-        #     - /usr/src/app/node_modules # prevent overwriting container node_modules with host's
+        # Volume mount enabled for development hot-reloading
+        volumes:
+            - ./:/usr/src/app
+            - /usr/src/app/node_modules # prevent overwriting container node_modules with host's
         # Map the default port.
         ports:
             - "3000:3000" # Should be commented out if you uncomment 80:3000 below.

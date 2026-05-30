@@ -16,6 +16,9 @@ import { selectIsAdmin } from '../../redux/slices/currentUserSlice';
 
 interface MeterViewComponentProps {
 	meter: MeterData;
+	isBulkMode?: boolean;
+	isSelected?: boolean;
+	onToggleSelect?: (id: number) => void;
 }
 
 /**
@@ -42,10 +45,35 @@ export default function MeterViewComponent(props: MeterViewComponentProps) {
 	const handleClose = () => {
 		setShowEditModal(false);
 	};
+
+	const cardStyle: React.CSSProperties = {
+		position: 'relative',
+		cursor: props.isBulkMode ? 'pointer' : 'default',
+		border: props.isBulkMode && props.isSelected ? '2px solid #6366f1' : '1px solid var(--card-border, #dee2e6)',
+		boxShadow: props.isBulkMode && props.isSelected ? '0 0 12px rgba(99, 102, 241, 0.4)' : undefined,
+		transform: props.isBulkMode && props.isSelected ? 'translateY(-2px)' : undefined,
+		transition: 'all 0.2s ease-in-out'
+	};
+
 	// Only display limited data if not an admin.
 	return (
-		<div className="card">
-			<div className="identifier-container">
+		<div
+			className="card"
+			style={props.isBulkMode ? cardStyle : undefined}
+			onClick={props.isBulkMode ? () => props.onToggleSelect?.(props.meter.id) : undefined}
+		>
+			{props.isBulkMode && (
+				<div style={{ position: 'absolute', top: '12px', right: '12px', zIndex: 10 }}>
+					<input
+						type="checkbox"
+						checked={props.isSelected || false}
+						onChange={() => props.onToggleSelect?.(props.meter.id)}
+						style={{ transform: 'scale(1.3)', cursor: 'pointer' }}
+						onClick={e => e.stopPropagation()}
+					/>
+				</div>
+			)}
+			<div className="identifier-container" style={{ paddingRight: props.isBulkMode ? '30px' : undefined }}>
 				{props.meter.identifier}
 			</div>
 			{loggedInAsAdmin &&
@@ -78,7 +106,7 @@ export default function MeterViewComponent(props: MeterViewComponentProps) {
 					<b><FormattedMessage id="note" /></b> {props.meter.note?.slice(0, 29)}
 				</div>
 			}
-			{loggedInAsAdmin &&
+			{loggedInAsAdmin && !props.isBulkMode &&
 				<div className="edit-btn">
 					<Button color='secondary' onClick={handleShow}>
 						<FormattedMessage id="edit.meter" />

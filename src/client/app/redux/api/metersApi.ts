@@ -51,11 +51,27 @@ export const metersApi = baseApi.injectEndpoints({
 			providesTags: ['ActiveMqttSource']
 		}),
 		editMeter: builder.mutation<MeterData, { meterData: MeterData, shouldRefreshViews: boolean }>({
-			query: ({ meterData }) => ({
-				url: 'api/meters/edit',
-				method: 'POST',
-				body: { ...meterData }
-			}),
+			query: ({ meterData }) => {
+				const allowedKeys = [
+					'id', 'name', 'url', 'enabled', 'displayable', 'meterType', 'timeZone', 'gps',
+					'identifier', 'note', 'area', 'cumulative', 'cumulativeReset', 'cumulativeResetStart',
+					'cumulativeResetEnd', 'readingGap', 'readingVariation', 'readingDuplication', 'timeSort',
+					'endOnlyTime', 'reading', 'startTimestamp', 'endTimestamp', 'previousEnd', 'unitId',
+					'defaultGraphicUnit', 'areaUnit', 'readingFrequency', 'minVal', 'maxVal', 'minDate',
+					'maxDate', 'maxError', 'disableChecks', 'mqttSourceId'
+				];
+				const sanitizedBody: any = {};
+				allowedKeys.forEach(key => {
+					if ((meterData as any)[key] !== undefined) {
+						sanitizedBody[key] = (meterData as any)[key];
+					}
+				});
+				return {
+					url: 'api/meters/edit',
+					method: 'POST',
+					body: sanitizedBody
+				};
+			},
 			onQueryStarted: async ({ meterData, shouldRefreshViews }, { dispatch, queryFulfilled }) => {
 				queryFulfilled.then(() => {
 					// Update reading views if needed. Never redoCik so false.

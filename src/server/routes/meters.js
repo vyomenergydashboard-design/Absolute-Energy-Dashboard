@@ -161,7 +161,7 @@ router.get('/:meter_id', optionalAuthMiddleware, async (req, res) => {
 function validateMeterParams(params) {
 	const validParams = {
 		type: 'object',
-		maxProperties: 34,
+		maxProperties: 35,
 		// We can get rid of some of these if we defaulted more values in the meter model.
 		required: ['name', 'url', 'enabled', 'displayable', 'meterType', 'timeZone', 'note', 'area'],
 		properties: {
@@ -249,6 +249,12 @@ function validateMeterParams(params) {
 				type: 'string',
 				minLength: 1,
 				enum: Object.values(Unit.disableChecksType)
+			},
+			mqttSourceId: {
+				oneOf: [
+					{ type: 'integer' },
+					{ type: 'null' }
+				]
 			}
 		}
 	}

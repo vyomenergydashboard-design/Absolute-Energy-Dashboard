@@ -55,7 +55,7 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 				.filter(m => idSet.has(m.id))
 				.map(m => ({
 					id: m.id,
-					name: m.identifier || m.name || `Meter #${m.id}`
+					name: m.name || m.identifier || `Meter #${m.id}`
 				}));
 		} else if (settings.dashboardMeterIds.length > 0 && allMeters.length > 0) {
 			const idSet = new Set(settings.dashboardMeterIds);
@@ -63,7 +63,7 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 				.filter(m => idSet.has(m.id))
 				.map(m => ({
 					id: m.id,
-					name: m.identifier || m.name || `Meter #${m.id}`
+					name: m.name || m.identifier || `Meter #${m.id}`
 				}));
 		} else {
 			meters = FALLBACK_METERS;

@@ -62,7 +62,7 @@ export default function MeterAndGroupSelectComponent() {
 	const deviceOptions = React.useMemo<DeviceOption[]>(() => {
 		const deviceSet = new Set<string>();
 		activeSourceMeters.forEach(meter => {
-			const device = getDeviceFromIdentifier(meter.identifier);
+			const device = getDeviceFromIdentifier(meter.identifier, meter.name);
 			deviceSet.add(device);
 		});
 		return Array.from(deviceSet)
@@ -77,7 +77,7 @@ export default function MeterAndGroupSelectComponent() {
 			// Find the meter data to get the identifier
 			const meter = activeSourceMeters.find(m => m.id === option.value);
 			if (!meter) return true; // Keep if we can't find the meter (e.g., it's a group)
-			const device = getDeviceFromIdentifier(meter.identifier);
+			const device = getDeviceFromIdentifier(meter.identifier, meter.name);
 			return selectedDevices.includes(device);
 		});
 	}, [selectedDevices, activeSourceMeters]);
