@@ -69,6 +69,7 @@ DeviceGroup.displayName = 'DeviceGroup';
 export type DashboardStats = {
 	totalKwh: string;
 	totalKvah: string;
+	presentUnit?: string;
 	currentDemand: string;
 	demandTrend: 'up' | 'down';
 	loadUtil: string;
@@ -89,6 +90,26 @@ interface MqttSourceInfo {
 export default function DashboardComponents() {
 	// Ensure meters are fetched
 	metersApi.useGetMetersQuery();
+
+	const [mqttAlert, setMqttAlert] = React.useState<{ offline: boolean; sourceName?: string; lastSeen?: string } | null>(null);
+
+	React.useEffect(() => {
+		const checkMqttAlert = async () => {
+			if (document.hidden) return; // Pause polling when tab is inactive / in background
+			try {
+				const res = await fetch('/api/mqtt/alert-status');
+				if (res.ok) {
+					const data = await res.json();
+					setMqttAlert(data);
+				}
+			} catch (err) {
+				console.error('MQTT alert status fetch error', err);
+			}
+		};
+		checkMqttAlert();
+		const interval = setInterval(checkMqttAlert, 30000);
+		return () => clearInterval(interval);
+	}, []);
 
 	const activeSourceMeters = useAppSelector(selectActiveSourceMeters);
 	const { settings, isLoaded } = useDashboardSettings();
@@ -163,6 +184,7 @@ export default function DashboardComponents() {
 	const [stats, setStats] = React.useState<DashboardStats>({
 		totalKwh: '0.00',
 		totalKvah: '0.00',
+		presentUnit: '0.00',
 		currentDemand: '0.00',
 		demandTrend: 'up',
 		loadUtil: '0.0',
@@ -439,6 +461,35 @@ export default function DashboardComponents() {
 
 	return (
 		<main>
+			{mqttAlert && mqttAlert.offline && (
+				<div className="mqtt-offline-alert-banner" style={{
+					background: 'rgba(239, 68, 68, 0.12)',
+					border: '1px solid rgba(239, 68, 68, 0.4)',
+					borderRadius: '16px',
+					padding: '16px 24px',
+					marginBottom: '24px',
+					display: 'flex',
+					alignItems: 'center',
+					gap: '16px',
+					backdropFilter: 'blur(12px)',
+					boxShadow: '0 0 20px rgba(239, 68, 68, 0.25)',
+				}}>
+					<span className="material-symbols-rounded" style={{ color: '#EF4444', fontSize: '32px', filter: 'drop-shadow(0 0 8px rgba(239, 68, 68, 0.6))' }}>
+						warning
+					</span>
+					<div style={{ flex: 1 }}>
+						<h3 style={{ margin: '0 0 4px 0', fontSize: '14px', color: '#EF4444', fontWeight: 700, letterSpacing: '0.3px', textTransform: 'uppercase' }}>
+							MQTT Stream Offline Alert
+						</h3>
+						<p style={{ margin: 0, fontSize: '13px', color: isDarkMode ? '#e2e8f0' : '#1e293b', fontWeight: 500, lineHeight: 1.4 }}>
+							No data incoming from active source <strong style={{ color: '#EF4444' }}>{mqttAlert.sourceName || 'Unknown'}</strong>. Last seen: <strong style={{ color: isDarkMode ? '#ffffff' : '#111111' }}>{mqttAlert.lastSeen ? new Date(mqttAlert.lastSeen).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : 'Never'}</strong>
+						</p>
+					</div>
+					<div style={{ fontSize: '11px', fontWeight: 600, color: '#EF4444', background: 'rgba(239, 68, 68, 0.2)', padding: '6px 12px', borderRadius: '10px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+						Stream Inactive
+					</div>
+				</div>
+			)}
 			<div className="main-grids">
 					<div className="total-head" style={{ gridArea: 'total', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: '20px' }}>
 						<div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
@@ -634,9 +685,9 @@ export default function DashboardComponents() {
 									<div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
 										<p style={{ fontSize: '11px', color: isDarkMode ? '#6B7280' : '#9CA3AF', margin: 0, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Present Unit</p>
 										<p style={{ fontSize: '16px', color: isDarkMode ? '#ffffff' : '#111111', margin: 0, fontWeight: 700, textShadow: isDarkMode ? '0 0 10px rgba(255,255,255,0.2)' : 'none' }}>
-											{isTotalKvahMapped ? stats.totalKvah : (isTotalKwhMapped ? stats.totalKwh : '—')}{' '}
+											{stats.presentUnit !== undefined ? stats.presentUnit : '—'}{' '}
 											<span style={{ fontSize: '11px', fontWeight: 500, color: isDarkMode ? '#9CA3AF' : '#6B7280' }}>
-												{isTotalKvahMapped ? 'kVAh' : (isTotalKwhMapped ? 'kWh' : 'Units')}
+												units
 											</span>
 										</p>
 									</div>

@@ -39,6 +39,14 @@ export const userApi = baseApi.injectEndpoints({
 				body: { username }
 			}),
 			invalidatesTags: ['Users']
+		}),
+		setSessionLimit: builder.mutation<void, { userId: number; durationHours: number | null }>({
+			query: ({ userId, durationHours }) => ({
+				url: 'api/users/session-limit',
+				method: 'POST',
+				body: { userId, durationHours }
+			}),
+			invalidatesTags: ['Users']
 		})
 	})
 });

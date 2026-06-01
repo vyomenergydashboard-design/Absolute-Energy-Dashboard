@@ -193,6 +193,10 @@ const { ensureConversionsExist } = require('./services/graph/initializeConversio
 		// Start optimized background tasks (View refreshes, etc.)
 		const scheduler = require('./services/backgroundScheduler');
 		scheduler.start();
+
+		// Start MQTT Offline Alert Service
+		const { startMqttAlertService } = require('./services/mqttAlertService');
+		startMqttAlertService();
 	} catch (error) {
 		log.error('Error initializing background services on startup:', error);
 		// Don't crash the app if this fails

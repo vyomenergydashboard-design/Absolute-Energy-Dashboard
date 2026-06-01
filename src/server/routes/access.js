@@ -173,4 +173,82 @@ router.get('/my-meters', optionalAuthMiddleware, async (req, res) => {
 	}
 });
 
+/* ─────────────────────────────────────────────
+   GET /api/access/role-permissions — get configured role permissions
+   ───────────────────────────────────────────── */
+const DEFAULT_PERMISSIONS = {
+    csv: { dashboard: true, charts: true, groups: false, meters: false, geotag: false, users: false, logmsg: false, reports: false, 'report-log': false, mqtt: false, access: false, admin: false },
+    export: { dashboard: true, charts: true, groups: true, meters: true, geotag: false, users: false, logmsg: false, reports: false, 'report-log': false, mqtt: false, access: false, admin: false },
+    obvius: { dashboard: true, charts: true, groups: true, meters: true, geotag: false, users: false, logmsg: false, reports: false, 'report-log': false, mqtt: false, access: false, admin: false },
+    viewer: { dashboard: true, charts: true, groups: true, meters: true, geotag: false, users: false, logmsg: false, reports: false, 'report-log': false, mqtt: false, access: false, admin: false },
+    manager: { dashboard: true, charts: true, groups: true, meters: true, geotag: false, users: false, logmsg: false, reports: true, 'report-log': true, mqtt: false, access: false, admin: false }
+};
+
+router.get('/role-permissions', async (req, res) => {
+    try {
+        const db = getConnection();
+        const row = await db.oneOrNone("SELECT value FROM global_settings WHERE key = 'role_permissions'");
+        if (row && row.value) {
+            return res.json(typeof row.value === 'string' ? JSON.parse(row.value) : row.value);
+        }
+        res.json(DEFAULT_PERMISSIONS);
+    } catch (e) {
+        log.error('Error getting role permissions:', e);
+        res.status(500).json({ error: 'Internal Server Error' });
+    }
+});
+
+/* ─────────────────────────────────────────────
+   POST /api/access/role-permissions — save custom role permissions
+   ───────────────────────────────────────────── */
+router.post('/role-permissions', adminAuthMiddleware('save role permissions'), async (req, res) => {
+    try {
+        const db = getConnection();
+        const permissions = req.body;
+        await db.none(`
+            INSERT INTO global_settings (key, value) VALUES ('role_permissions', $1)
+            ON CONFLICT (key) DO UPDATE SET value = $1
+        `, [JSON.stringify(permissions)]);
+        res.json({ success: true });
+    } catch (e) {
+        log.error('Error saving role permissions:', e);
+        res.status(500).json({ error: 'Internal Server Error' });
+    }
+});
+
+/* ─────────────────────────────────────────────
+   GET /api/access/user-permissions — get user-specific permissions overrides
+   ───────────────────────────────────────────── */
+router.get('/user-permissions', async (req, res) => {
+    try {
+        const db = getConnection();
+        const row = await db.oneOrNone("SELECT value FROM global_settings WHERE key = 'user_permissions'");
+        if (row && row.value) {
+            return res.json(typeof row.value === 'string' ? JSON.parse(row.value) : row.value);
+        }
+        res.json({});
+    } catch (e) {
+        log.error('Error getting user permissions overrides:', e);
+        res.status(500).json({ error: 'Internal Server Error' });
+    }
+});
+
+/* ─────────────────────────────────────────────
+   POST /api/access/user-permissions — save user-specific permissions overrides
+   ───────────────────────────────────────────── */
+router.post('/user-permissions', adminAuthMiddleware('save user permissions overrides'), async (req, res) => {
+    try {
+        const db = getConnection();
+        const permissions = req.body;
+        await db.none(`
+            INSERT INTO global_settings (key, value) VALUES ('user_permissions', $1)
+            ON CONFLICT (key) DO UPDATE SET value = $1
+        `, [JSON.stringify(permissions)]);
+        res.json({ success: true });
+    } catch (e) {
+        log.error('Error saving user permissions overrides:', e);
+        res.status(500).json({ error: 'Internal Server Error' });
+    }
+});
+
 module.exports = router;

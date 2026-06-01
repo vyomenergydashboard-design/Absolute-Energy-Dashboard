@@ -41,6 +41,7 @@ export const currentUserSlice = createSlice({
 				(state, { payload }) => {
 					// User has logged in update state, and write to local storage
 					state.profile = {
+						id: payload.id,
 						username: payload.username,
 						role: payload.role,
 						note: payload.note,

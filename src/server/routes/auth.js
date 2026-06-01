@@ -54,6 +54,7 @@ router.post('/signup', async (req, res) => {
 		const token = jwt.sign({ data: newUser.id }, secretToken, { expiresIn: 86400 });
 		
 		res.json({ 
+			id: newUser.id,
 			token: token, 
 			username: newUser.username, 
 			role: newUser.role,
@@ -103,7 +104,7 @@ router.post('/login', credentialsRequestValidationMiddleware, async (req, res) =
 				allowedSourceIds = await UserSourceAccess.getSourceIdsForUser(user.id, conn);
 			}
 
-			res.json({ token: token, username: user.username, role: user.role, allowedSourceIds: allowedSourceIds });
+			res.json({ id: user.id, token: token, username: user.username, role: user.role, allowedSourceIds: allowedSourceIds });
 		} else {
 			res.status(401).json({ message: 'Invalid credentials' });
 		}

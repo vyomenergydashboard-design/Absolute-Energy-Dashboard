@@ -16,6 +16,7 @@ import TooltipHelpComponent from '../../TooltipHelpComponent';
 import TooltipMarkerComponent from '../../TooltipMarkerComponent';
 import { tooltipBaseStyle } from '../../../styles/modalStyle';
 import { SimpleUnsavedWarningComponent } from '../../SimpleUnsavedWarningComponent';
+import moment from 'moment';
 
 interface EditUserModalComponentProps {
 	show: boolean;
@@ -77,6 +78,37 @@ export default function EditUserModalComponent(props: EditUserModalComponentProp
 	// user apis
 	const [submitUserEdits] = userApi.useEditUserMutation();
 	const [submitDeleteUser] = userApi.useDeleteUsersMutation();
+	const [submitSessionLimit] = userApi.useSetSessionLimitMutation();
+
+	// Session limit local state
+	const [sessionHoursInput, setSessionHoursInput] = useState<string>(
+		props.user.sessionDurationHours != null ? String(props.user.sessionDurationHours) : ''
+	);
+	const isAdmin = props.user.role === UserRole.ADMIN;
+
+	const handleSetSessionLimit = async () => {
+		const hours = parseInt(sessionHoursInput, 10);
+		if (isNaN(hours) || hours < 1) {
+			showErrorNotification('Please enter a valid number of hours (minimum 1).');
+			return;
+		}
+		if (!props.user.id) return;
+		submitSessionLimit({ userId: props.user.id, durationHours: hours })
+			.unwrap()
+			.then(() => showSuccessNotification(`Session limit of ${hours}h set for ${props.user.username}.`))
+			.catch(() => showErrorNotification(`Failed to set session limit for ${props.user.username}.`));
+	};
+
+	const handleClearSessionLimit = async () => {
+		if (!props.user.id) return;
+		submitSessionLimit({ userId: props.user.id, durationHours: null })
+			.unwrap()
+			.then(() => {
+				setSessionHoursInput('');
+				showSuccessNotification(`Session limit cleared for ${props.user.username}.`);
+			})
+			.catch(() => showErrorNotification(`Failed to clear session limit for ${props.user.username}.`));
+	};
 
 	// check if passwords match and if password length is at least 8
 	useEffect(() => {
@@ -420,6 +452,70 @@ export default function EditUserModalComponent(props: EditUserModalComponentProp
 							</Col>
 						</Row>
 					</Container>
+					{/* ── Session Limit Panel ── */}
+					<div style={{
+						margin: '16px 16px 0',
+						padding: '14px 18px',
+						borderRadius: '10px',
+						border: '1px solid',
+						borderColor: props.user.sessionExpiresAt && new Date(props.user.sessionExpiresAt) > new Date()
+							? '#f59e0b44' : '#30363d44',
+						background: 'rgba(30,34,44,0.45)'
+					}}>
+						<div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+							<span style={{ fontSize: '13px', fontWeight: 700, letterSpacing: '0.05em', color: '#8b949e', textTransform: 'uppercase' }}>⏱ Session Limit</span>
+							{isAdmin && (
+								<span style={{ fontSize: '11px', color: '#6366f1', background: 'rgba(99,102,241,0.12)', padding: '2px 8px', borderRadius: '20px' }}>Admin — exempt</span>
+							)}
+						</div>
+						{/* Current expiry status */}
+						{props.user.sessionExpiresAt && (
+							<div style={{ marginBottom: '10px', fontSize: '12px' }}>
+								{new Date(props.user.sessionExpiresAt) > new Date() ? (
+									<span style={{ color: '#f59e0b' }}>
+										🔒 Expires: <strong>{moment(props.user.sessionExpiresAt).utcOffset(330).format('DD MMM YYYY, hh:mm A')} IST</strong>
+										&nbsp;({moment(props.user.sessionExpiresAt).fromNow()})
+									</span>
+								) : (
+									<span style={{ color: '#ef4444' }}>⛔ Session expired — account is locked out</span>
+								)}
+							</div>
+						)}
+						{!props.user.sessionExpiresAt && (
+							<div style={{ marginBottom: '10px', fontSize: '12px', color: '#6b7280' }}>✅ No session limit — access is indefinite</div>
+						)}
+						{/* Controls */}
+						<div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+							<Input
+								id='sessionHours'
+								type='number'
+								min={1}
+								placeholder='Hours (e.g. 24)'
+								value={sessionHoursInput}
+								onChange={e => setSessionHoursInput(e.target.value)}
+								disabled={isAdmin}
+								style={{ width: '160px', fontSize: '13px' }}
+							/>
+							<Button
+								size='sm'
+								color='warning'
+								disabled={isAdmin || !sessionHoursInput}
+								onClick={handleSetSessionLimit}
+							>
+								Set Limit
+							</Button>
+							{props.user.sessionExpiresAt && (
+								<Button
+									size='sm'
+									color='secondary'
+									disabled={isAdmin}
+									onClick={handleClearSessionLimit}
+								>
+									Clear Limit
+								</Button>
+							)}
+						</div>
+					</div>
 				</ModalBody>
 				<ModalFooter>
 					{userDetails.disableDelete ? (

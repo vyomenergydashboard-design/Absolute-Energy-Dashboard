@@ -298,4 +298,56 @@ router.delete('/', async (req, res) => {
     }
 });
 
+/* ─────────────────────────────────────────────
+   GET /api/mqtt/alert-status — check active MQTT source online status
+   ───────────────────────────────────────────── */
+router.get('/alert-status', async (req, res) => {
+    try {
+        const db = getConnection();
+        const activeId = await getActiveMqttSourceId();
+        if (!activeId) {
+            return res.json({ offline: false, message: 'No active MQTT source' });
+        }
+
+        const activeSource = await db.oneOrNone(
+            `SELECT * FROM mqtt_sources WHERE id = $1`, [activeId]
+        );
+        if (!activeSource || !activeSource.broker_url) {
+            return res.json({ offline: false, message: 'Active MQTT source has no broker url' });
+        }
+
+        const latestReadingRow = await db.oneOrNone(`
+            SELECT MAX(r.end_timestamp) as last_time
+            FROM readings r
+            JOIN meters m ON r.meter_id = m.id
+            WHERE m.mqtt_source_id = $1 AND m.enabled = true
+        `, [activeId]);
+
+        const lastTime = latestReadingRow ? latestReadingRow.last_time : null;
+        const thresholdMs = 15 * 60 * 1000; // 15 minutes threshold to align with 5-minute cooldown
+        const sourceName = activeSource.topic || activeSource.broker_url;
+
+        let offline = false;
+        let lastSeenDiffMs = 0;
+        if (!lastTime) {
+            offline = true;
+        } else {
+            lastSeenDiffMs = Date.now() - new Date(lastTime).getTime();
+            if (lastSeenDiffMs > thresholdMs) {
+                offline = true;
+            }
+        }
+
+        res.json({
+            offline,
+            sourceName,
+            lastSeen: lastTime,
+            lastSeenDiffMs
+        });
+    } catch (error) {
+        console.error('Error fetching MQTT alert status:', error);
+        res.status(500).send('Internal Server Error');
+    }
+});
+
 module.exports = router;

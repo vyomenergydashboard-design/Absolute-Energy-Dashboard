@@ -88,6 +88,10 @@ export interface User {
 	note: string;
 	image?: string;
 	allowedSourceIds?: number[];
+	/** ISO timestamp string; null/undefined means no limit */
+	sessionExpiresAt?: string | null;
+	/** The duration (in hours) that was configured; null = no limit */
+	sessionDurationHours?: number | null;
 }
 
 /**
@@ -121,5 +125,7 @@ export const userDefaults = {
 	disableDelete: false,
 	passwordLength: true,
 	email: '',
-	mobileNo: ''
+	mobileNo: '',
+	sessionExpiresAt: null as string | null,
+	sessionDurationHours: null as number | null
 };

@@ -24,6 +24,7 @@ router.get('/', adminAuthMiddleware('get all users'), async (req, res) => {
 		res.json(rows);
 	} catch (err) {
 		log.error(`Error while performing GET all users query: ${err}`, err);
+		res.status(500).json({ message: 'Internal Server Error', error: err.message });
 	}
 });
 
@@ -56,6 +57,7 @@ router.get('/token', optionalAuthMiddleware, async (req, res) => {
 
 					res.status(200).json(
 						{
+							id: userProfile.id,
 							username: userProfile.username,
 							role: userProfile.role,
 							image: userProfile.image,
@@ -279,6 +281,30 @@ router.post('/delete', adminAuthMiddleware('delete a user'), async (req, res) =>
 			log.error('Error while performing delete user request', error);
 			res.sendStatus(500);
 		}
+	}
+});
+
+// Route for setting or clearing a session limit on a user.
+router.post('/session-limit', adminAuthMiddleware('set user session limit'), async (req, res) => {
+	const validParams = {
+		type: 'object',
+		required: ['userId'],
+		properties: {
+			userId: { type: 'integer' },
+			durationHours: { type: ['integer', 'null'], minimum: 1 }
+		}
+	};
+	if (!validate(req.body, validParams).valid) {
+		return res.status(400).json({ message: 'Invalid params. Provide userId (int) and optional durationHours (int >= 1 or null to clear).' });
+	}
+	try {
+		const conn = getConnection();
+		const { userId, durationHours } = req.body;
+		await User.setSessionLimit(userId, durationHours ?? null, conn);
+		return res.sendStatus(200);
+	} catch (error) {
+		log.error('Error while setting session limit.', error);
+		return res.status(500).json({ message: 'Internal Server Error', error: error.message });
 	}
 });
 

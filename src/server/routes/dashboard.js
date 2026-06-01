@@ -88,6 +88,8 @@ router.get('/stats', async (req, res) => {
         const totalKvahRow = await db.oneOrNone(kvahQuery);
         const totalKvah = totalKvahRow && totalKvahRow.total ? parseFloat(totalKvahRow.total) : 0;
 
+        let kvahDiff = 0;
+
         // Power Factor (PF) Calculation
         let powerFactor = 1.0;
         let pfMeterFilter = 'AND 1=0';
@@ -215,26 +217,54 @@ router.get('/stats', async (req, res) => {
         const consumptionRow = await db.oneOrNone(consumptionQuery);
         const monthlyConsumption = consumptionRow && consumptionRow.total ? parseFloat(consumptionRow.total) : 0;
 
+        // Present Unit calculation: same calculation (latest - first reading of the month) for kVAh
+        const kvahDiffQuery = `
+            SELECT SUM(latest.reading - first.reading) as total
+            FROM (
+                SELECT DISTINCT ON (r.meter_id) r.reading, r.meter_id
+                FROM readings r
+                JOIN meters m ON r.meter_id = m.id
+                JOIN units u ON m.unit_id = u.id
+                WHERE u.name ILIKE '%kvah%' ${kvahMeterFilter} ${sourceFilter}
+                  AND r.start_timestamp >= '${startOfMonthISO}'
+                ORDER BY r.meter_id, r.start_timestamp ASC
+            ) first
+            JOIN (
+                SELECT DISTINCT ON (r.meter_id) r.reading, r.meter_id
+                FROM readings r
+                JOIN meters m ON r.meter_id = m.id
+                JOIN units u ON m.unit_id = u.id
+                WHERE u.name ILIKE '%kvah%' ${kvahMeterFilter} ${sourceFilter}
+                ORDER BY r.meter_id, r.start_timestamp DESC
+            ) latest ON first.meter_id = latest.meter_id;
+        `;
+        const kvahDiffRow = await db.oneOrNone(kvahDiffQuery);
+        kvahDiff = kvahDiffRow && kvahDiffRow.total ? parseFloat(kvahDiffRow.total) : 0;
+
         const energyRate = parseFloat(req.query.energyRate) || 0;
+
+        // If kvah is used for billing/present units, use kVAh monthly consumption as monthlyConsumption
+        const finalMonthlyConsumption = req.query.kvahMeters ? kvahDiff : monthlyConsumption;
 
         // Energy budget = (((Monthly consumption * rate) / Monthly budget limit) × 100)
         // If energyRate is 0, we treat the budget limit as a kWh limit directly.
         const energyBudget = energyBudgetKwh > 0
             ? Math.min(100, (energyRate > 0 
-                ? ((monthlyConsumption * energyRate) / energyBudgetKwh) * 100
-                : (monthlyConsumption / energyBudgetKwh) * 100))
+                ? ((finalMonthlyConsumption * energyRate) / energyBudgetKwh) * 100
+                : (finalMonthlyConsumption / energyBudgetKwh) * 100))
             : 0;
         
         res.json({
             totalKwh: totalKwh.toFixed(2),
             totalKvah: totalKvah.toFixed(2),
+            presentUnit: kvahDiff.toFixed(2),
             currentDemand: currentDemand.toFixed(2),
             demandTrend: demandTrend, // 'up' or 'down'
             loadUtil: loadUtil.toFixed(1),
             energyBudget: energyBudget.toFixed(1),
             powerFactor: powerFactor.toFixed(3),
             latestTs: demandRow ? demandRow.latest_ts : null,
-            monthlyConsumption: monthlyConsumption.toFixed(2),
+            monthlyConsumption: finalMonthlyConsumption.toFixed(2),
             energyBudgetKwh: energyBudgetKwh,
             energyRate: energyRate
         });
@@ -337,9 +367,46 @@ router.get('/active-meter-ids', async (req, res) => {
 router.get('/settings', async (req, res) => {
     try {
         const db = getConnection();
-        const row = await db.oneOrNone('SELECT value FROM global_settings WHERE key = $1', ['dashboard_settings']);
+        
+        // 1. Fetch dashboard_settings
+        let row = await db.oneOrNone('SELECT value FROM global_settings WHERE key = $1', ['dashboard_settings']);
+        
+        // 2. Fetch legacy settings
+        let legacyRow = await db.oneOrNone('SELECT value FROM global_settings WHERE key = $1', ['settings']);
+        
+        let settings = null;
         if (row && row.value) {
-            return res.json(JSON.parse(row.value));
+            settings = JSON.parse(row.value);
+        }
+        
+        let legacySettings = null;
+        if (legacyRow && legacyRow.value) {
+            legacySettings = JSON.parse(legacyRow.value);
+        }
+        
+        // 3. Auto-migration / self-healing logic:
+        // If legacy settings exist, and the current dashboard_settings either doesn't exist 
+        // or uses the default contractDemand of 100 while the legacy settings has a higher value:
+        if (legacySettings) {
+            const hasDefaultDemand = !settings || 
+                (settings.rateHistory && settings.rateHistory.length > 0 && settings.rateHistory[0].contractDemand === 100);
+            const hasLegacyBetterDemand = 
+                (legacySettings.rateHistory && legacySettings.rateHistory.length > 0 && legacySettings.rateHistory[0].contractDemand > 100);
+                
+            if (!settings || (hasDefaultDemand && hasLegacyBetterDemand)) {
+                console.info("[Self-Healing] Automatically migrating settings from legacy 'settings' key to 'dashboard_settings'");
+                settings = legacySettings;
+                
+                // Write back to DB to permanently heal the DB
+                await db.none(`
+                    INSERT INTO global_settings (key, value) VALUES ($1, $2)
+                    ON CONFLICT (key) DO UPDATE SET value = $2
+                `, ['dashboard_settings', JSON.stringify(settings)]);
+            }
+        }
+        
+        if (settings) {
+            return res.json(settings);
         }
         res.json({});
     } catch (e) {

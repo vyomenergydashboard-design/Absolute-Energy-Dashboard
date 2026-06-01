@@ -39,6 +39,20 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 	const [rawData, setRawData] = React.useState<{ meter: any, readings: any[] }[]>([]);
 	const [hoveredTraceIndex, setHoveredTraceIndex] = React.useState<number | null>(null);
 
+	// Compute the current daily billing window: today 6:00 AM IST → next day 6:00 AM IST.
+	// Uses moment.utcOffset(330) so no raw Date arithmetic is needed.
+	const { windowStart, windowEnd } = React.useMemo(() => {
+		const IST = 330; // UTC+05:30 in minutes
+		const nowIst = moment().utcOffset(IST);
+		// Snap to today's 6 AM IST
+		const sixAm = nowIst.clone().startOf('day').add(6, 'hours');
+		// If we haven't reached 6 AM yet today, roll back to yesterday's 6 AM
+		if (nowIst.isBefore(sixAm)) {
+			sixAm.subtract(1, 'day');
+		}
+		return { windowStart: sixAm, windowEnd: sixAm.clone().add(1, 'day') };
+	}, []);
+
 	// Initial data load effect
 	React.useEffect(() => {
 		if (!isLoaded || !allMeters || allMeters.length === 0) return;
@@ -73,10 +87,12 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 
 		async function load() {
 			try {
-				const days = settings.dashboardGraphDays || 1;
-				// Use UTC so the interval matches the DB's UTC-stored timestamps
-				const startTime = moment.utc().subtract(days, 'days').toISOString();
-				const timeInterval = `${startTime}_`;
+				// Use the pre-computed 6 AM IST window (UTC ISO strings for the API).
+				// IMPORTANT: use .clone() before .utc() — moment mutates in place and we
+				// need the original IST moment intact for the Plotly x-axis range later.
+				const startTime = windowStart.clone().utc().toISOString();
+				const endTime = windowEnd.clone().utc().toISOString();
+				const timeInterval = `${startTime}_${endTime}`;
 
 				const results = await Promise.allSettled(
 					meters.map(m =>
@@ -107,20 +123,23 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 	React.useEffect(() => {
 		if (rawData.length === 0) return;
 
+		// Use the shared window boundaries (UTC ms) for client-side filtering
+		const windowStartMs = windowStart.valueOf();
+		const windowEndMs = windowEnd.valueOf();
+
 		const traces: Partial<Plotly.PlotData>[] = rawData.map(({ meter, readings }, i) => {
 			const x: string[] = [];
 			const y: number[] = [];
-			const days = settings.dashboardGraphDays || 1;
-			// Threshold in UTC to match DB-stored timestamps
-			const thresholdMs = Date.now() - days * 24 * 60 * 60 * 1000;
 
 			readings.forEach((r: any) => {
 				const timestamp = r.e ?? r.end_timestamp ?? r.endTimestamp;
 				const reading = r.r ?? r.reading;
 				if (timestamp != null && reading != null) {
 					const tsMs = new Date(String(timestamp)).getTime();
-					if (!isNaN(tsMs) && tsMs >= thresholdMs) {
-						x.push(moment(tsMs).format('YYYY-MM-DD HH:mm:ss'));
+					// Only include readings within the 6 AM IST daily window
+					if (!isNaN(tsMs) && tsMs >= windowStartMs && tsMs <= windowEndMs) {
+						// Format in IST (+5:30) so it aligns with the IST-based x-axis range
+						x.push(moment(tsMs).utcOffset(330).format('YYYY-MM-DD HH:mm:ss'));
 						y.push(Number(reading));
 					}
 				}
@@ -130,6 +149,7 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 				x, y,
 				type: 'scatter',
 				mode: 'lines',
+				connectgaps: true,
 				line: { shape: 'spline', smoothing: 1, width: 2, color: chartColors[i % chartColors.length] },
 				fill: 'tozeroy',
 				fillcolor: chartColors[i % chartColors.length] + '1A',
@@ -138,7 +158,7 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 		}).filter(t => (t.x as any[]).length > 0);
 
 		setData(traces as Partial<Plotly.PlotData>[]);
-	}, [rawData, chartColors, settings.dashboardGraphDays]);
+	}, [rawData, chartColors]);
 
 	// Calculate y-axis range based on data for better comparison (avoids starting at 0)
 	const yRange = React.useMemo(() => {
@@ -291,6 +311,11 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 					annotations: bandAnnotations as any,
 					xaxis: {
 						type: 'date',
+						// Pin the axis to the full 6 AM → 6 AM window so gaps don't shrink the range
+						range: [
+							windowStart.format('YYYY-MM-DD HH:mm:ss'),
+							windowEnd.format('YYYY-MM-DD HH:mm:ss')
+						],
 						automargin: true,
 						showgrid: false,
 						showline: false,

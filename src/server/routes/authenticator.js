@@ -31,7 +31,20 @@ authMiddleware = (req, res, next) => {
 			} else {
 				try {
 					const conn = getConnection();
-					await User.getByID(decoded.data, conn); // checks if user exists in the database in case it was deleted
+					const user = await User.getByID(decoded.data, conn);
+
+					// Session limit check — admins are always exempt
+					if (user.role !== 'admin' && user.sessionExpiresAt) {
+						const expiry = new Date(user.sessionExpiresAt).getTime();
+						if (Date.now() > expiry) {
+							return res.status(403).json({
+								success: false,
+								code: 'SESSION_EXPIRED',
+								message: 'Your session access has expired. Please contact an administrator.'
+							});
+						}
+					}
+
 					req.decoded = decoded;
 					next();
 				} catch (error) {

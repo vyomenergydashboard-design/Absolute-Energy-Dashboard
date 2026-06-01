@@ -15,7 +15,7 @@ class User {
 	 * @param note The user note
 	 * @param image The user image
 	 */
-	constructor(id, username, passwordHash, role, note = '', image = '', email = '', mobileNo = '') {
+	constructor(id, username, passwordHash, role, note = '', image = '', email = '', mobileNo = '', sessionExpiresAt = null, sessionDurationHours = null) {
 		this.id = id;
 		this.username = username;
 		this.passwordHash = passwordHash;
@@ -24,6 +24,8 @@ class User {
 		this.image = image;
 		this.email = email;
 		this.mobileNo = mobileNo;
+		this.sessionExpiresAt = sessionExpiresAt ?? null;
+		this.sessionDurationHours = sessionDurationHours ?? null;
 	}
 
 	/**
@@ -32,7 +34,9 @@ class User {
 	 * @returns {Promise.<>}
 	 */
 	static createTable(conn) {
-		return conn.none(sqlFile('user/create_users_table.sql'));
+		return conn.none(sqlFile('user/create_users_table.sql'))
+			.then(() => conn.none(sqlFile('user/alter_add_session_limit.sql'))
+				.catch(() => { /* columns already exist – safe to ignore */ }));
 	}
 
 	/**
@@ -45,7 +49,7 @@ class User {
 	 */
 	static async getByID(id, conn) {
 		const row = await conn.one(sqlFile('user/get_user_by_id.sql'), { id: id });
-		return new User(row.id, row.username, row.password_hash, row.role, row.note, row.image, row.email, row.mobile_no);
+		return new User(row.id, row.username, row.password_hash, row.role, row.note, row.image, row.email, row.mobile_no, row.session_expires_at, row.session_duration_hours);
 	}
 
 	/**
@@ -58,7 +62,7 @@ class User {
 	 */
 	static async getByUsername(username, conn) {
 		const row = await conn.oneOrNone(sqlFile('user/get_user_by_username.sql'), { username: username });
-		return row === null ? null : new User(row.id, row.username, row.password_hash, row.role, row.note, row.image, row.email, row.mobile_no);
+		return row === null ? null : new User(row.id, row.username, row.password_hash, row.role, row.note, row.image, row.email, row.mobile_no, row.session_expires_at, row.session_duration_hours);
 	}
 
 	/**
@@ -77,7 +81,7 @@ class User {
 	 */
 	static async getAll(conn) {
 		const rows = await conn.any(sqlFile('user/get_all_users.sql'));
-		return rows.map(row => new User(row.id, row.username, undefined, row.role, row.note, row.image, row.email, row.mobile_no, row.is_verified, row.verification_token));
+		return rows.map(row => new User(row.id, row.username, undefined, row.role, row.note, row.image, row.email, row.mobile_no, row.session_expires_at, row.session_duration_hours));
 	}
 
 	/**
@@ -135,6 +139,16 @@ class User {
 	 */
 	static async updateUser(id, username, role, note, image, email, mobileNo, conn) {
 		return conn.none(sqlFile('user/update_user.sql'), { id, username, role, note, image, email, mobileNo });
+	}
+
+	/**
+	 * Sets or clears the session limit for a user.
+	 * @param {number} userId - The user ID
+	 * @param {number|null} durationHours - Hours until session expires, or null to clear
+	 * @param conn - DB connection
+	 */
+	static async setSessionLimit(userId, durationHours, conn) {
+		return conn.none(sqlFile('user/set_session_limit.sql'), { userId, durationHours: durationHours ?? null });
 	}
 
 	/**
