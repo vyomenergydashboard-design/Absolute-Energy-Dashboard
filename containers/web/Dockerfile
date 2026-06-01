@@ -13,6 +13,7 @@ RUN npm ci --loglevel=warn --legacy-peer-deps
 COPY . .
 
 # Build the production assets during image creation
+ENV NODE_OPTIONS="--max-old-space-size=3072"
 RUN npm run webpack:build
 
 # Expose the application port
