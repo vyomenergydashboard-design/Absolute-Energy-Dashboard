@@ -632,7 +632,7 @@ export default function DashboardComponents() {
 									</div>
 									<div style={{ height: '1px', background: isDarkMode ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)', width: '100%' }} />
 									<div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-										<p style={{ fontSize: '11px', color: isDarkMode ? '#6B7280' : '#9CA3AF', margin: 0, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Current Reading</p>
+										<p style={{ fontSize: '11px', color: isDarkMode ? '#6B7280' : '#9CA3AF', margin: 0, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Present Unit</p>
 										<p style={{ fontSize: '16px', color: isDarkMode ? '#ffffff' : '#111111', margin: 0, fontWeight: 700, textShadow: isDarkMode ? '0 0 10px rgba(255,255,255,0.2)' : 'none' }}>
 											{isTotalKvahMapped ? stats.totalKvah : (isTotalKwhMapped ? stats.totalKwh : '—')}{' '}
 											<span style={{ fontSize: '11px', fontWeight: 500, color: isDarkMode ? '#9CA3AF' : '#6B7280' }}>

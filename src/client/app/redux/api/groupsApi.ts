@@ -38,7 +38,7 @@ export const groupsApi = baseApi.injectEndpoints({
 					if (selectIsAdmin(state)) {
 						const { data = [] } = await dispatch(groupsApi.endpoints.getAllGroupsChildren.initiate(undefined, { subscribe: false }));
 						// Map the data to the format needed for updateMany
-						const updates: Update<GroupData, number>[] = data.map(childrenInfo => ({
+						const updates: Update<GroupData, number>[] = data.map((childrenInfo: GroupChildren) => ({
 							id: childrenInfo.groupId,
 							changes: {
 								childMeters: childrenInfo.childMeters,

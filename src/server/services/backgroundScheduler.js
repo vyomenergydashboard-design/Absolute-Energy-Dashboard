@@ -22,9 +22,9 @@ class BackgroundScheduler {
     start() {
         log.info('Background Scheduler: Starting optimized periodic tasks...');
         
-        // Run once immediately (staggered)
-        setTimeout(() => this.refreshHourly(), 1000);
-        setTimeout(() => this.refreshDaily(), 5000);
+        // Run once immediately with a safe staggered delay to let the server stabilize
+        setTimeout(() => this.refreshHourly(), 5 * 60 * 1000);  // 5 minutes
+        setTimeout(() => this.refreshDaily(), 15 * 60 * 1000);  // 15 minutes
 
         // Schedule periodic runs
         this.hourlyTimer = setInterval(() => this.refreshHourly(), this.HOURLY_INTERVAL);
@@ -38,8 +38,8 @@ class BackgroundScheduler {
     }
 
     async refreshHourly() {
-        if (this.isRefreshingHourly) {
-            log.warn('Background Scheduler: Hourly refresh already in progress, skipping.');
+        if (this.isRefreshingHourly || this.isRefreshingDaily) {
+            log.warn('Background Scheduler: Database refresh already in progress, skipping hourly refresh.');
             return;
         }
 
@@ -57,8 +57,8 @@ class BackgroundScheduler {
     }
 
     async refreshDaily() {
-        if (this.isRefreshingDaily) {
-            log.warn('Background Scheduler: Daily refresh already in progress, skipping.');
+        if (this.isRefreshingHourly || this.isRefreshingDaily) {
+            log.warn('Background Scheduler: Database refresh already in progress, skipping daily refresh.');
             return;
         }
 

@@ -11,9 +11,9 @@ const { refreshHourlyReadingViews } = require('./refreshHourlyReadingViews');
 
 
 async function refreshAllReadingViews() {
-
 	log.info('Refreshing All Reading Views...');
-	await Promise.all([refreshDailyReadingViews(), refreshHourlyReadingViews()]);
+	await refreshDailyReadingViews();
+	await refreshHourlyReadingViews();
 	log.info('...Views Refreshed!');
 }
 

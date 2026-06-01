@@ -1024,7 +1024,7 @@ export default function EditGroupModalComponent(props: EditGroupModalComponentPr
 		if (parentGroupIDs.length !== 0) {
 			// This will hold the overall message for the admin alert.
 			let msg = `${translate('group')} "${groupState.name}" ${translate('group.delete.issue')}:\n`;
-			parentGroupIDs.forEach(groupId => {
+			parentGroupIDs.forEach((groupId: number) => {
 				msg += `${editGroupsState[groupId].name}\n`;
 			});
 			msg += `\n${translate('group.edit.cancelled')}`;

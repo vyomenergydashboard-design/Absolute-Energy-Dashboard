@@ -303,11 +303,12 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 						zeroline: false,
 						tickfont: { color: isDarkMode ? '#8b949e' : '#9CA3AF', size: 12 }
 					},
-					hovermode: 'closest',
+					hovermode: 'x unified',
 					hoverlabel: {
 						bgcolor: isDarkMode ? '#161b22' : '#FFFFFF',
 						bordercolor: isDarkMode ? '#30363d' : 'transparent',
-						font: { family: 'Inter', size: 13, color: isDarkMode ? '#e6edf3' : '#111111' }
+						font: { family: 'Inter', size: 13, color: isDarkMode ? '#e6edf3' : '#111111' },
+						namelength: -1
 					},
 					legend: {
 						orientation: 'h',
