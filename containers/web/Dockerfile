@@ -12,5 +12,8 @@ RUN npm ci --loglevel=warn --legacy-peer-deps
 # Copy the rest of the source code
 COPY . .
 
+# Build the production assets during image creation
+RUN npm run webpack:build
+
 # Expose the application port
 EXPOSE 3000
