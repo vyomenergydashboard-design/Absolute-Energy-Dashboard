@@ -1,6 +1,6 @@
 const mqtt = require('mqtt');
 const { getConnection } = require('./db');
-const { refreshAllReadingViews } = require('./services/refreshAllReadingViews');
+const { refreshHourlyReadingViews } = require('./services/refreshHourlyReadingViews');
 
 // Backfill timezone for existing MQTT meters that were created without one.
 // Runs once at startup — safe to re-run (only updates NULL rows).
@@ -325,18 +325,23 @@ async function startMqttClient() {
 
   // Concurrency lock for view refreshes
   let isRefreshing = false;
+  let hasNewReadings = false;
 
   // Run view refresh on a dedicated timer — independent of message arrival.
   const refreshTimer = setInterval(async () => {
+    if (!hasNewReadings) {
+      return;
+    }
     if (isRefreshing) {
       console.log('MQTT: Skipping view refresh, previous refresh still in progress.');
       return;
     }
     isRefreshing = true;
     try {
-      await refreshAllReadingViews();
+      await refreshHourlyReadingViews();
+      hasNewReadings = false;
     } catch (err) {
-      console.error('refreshAllReadingViews timer error:', err);
+      console.error('refreshHourlyReadingViews timer error:', err);
     } finally {
       isRefreshing = false;
     }
@@ -380,6 +385,8 @@ async function startMqttClient() {
       if (!success) {
         // Cache is stale — meter was deleted from DB
         delete meterMap[identifier];
+      } else {
+        hasNewReadings = true;
       }
       return;
     }

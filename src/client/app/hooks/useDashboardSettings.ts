@@ -70,6 +70,8 @@ export interface DashboardSettings {
 	defaultActivity?: string;
 	reportMeterId?: number | null;
 	reportKvahMeterId?: number | null;
+	reportKwMeterId?: number | null;
+	reportKvaMeterId?: number | null;
 	dashboardGraphDays?: number;
 	rateHistory?: TariffRateConfig[];
 	energyBudgetKwh?: number;
@@ -82,6 +84,7 @@ export interface DashboardSettings {
 	reportCustomStartDate?: string;
 	reportCustomEndDate?: string;
 	geotags?: GeotagMarker[];
+	mqttOfflineAlertIntervalMinutes?: number;
 }
 
 const defaultSettings: DashboardSettings = {
@@ -94,6 +97,8 @@ const defaultSettings: DashboardSettings = {
 	defaultActivity: '',
 	reportMeterId: null,
 	reportKvahMeterId: null,
+	reportKwMeterId: null,
+	reportKvaMeterId: null,
 	dashboardGraphDays: 1,
 	energyBudgetKwh: 0,
 	rateHistory: [{
@@ -119,7 +124,8 @@ const defaultSettings: DashboardSettings = {
 	reportRecipientEmail: '',
 	reportSchedule: 'monthly_1st',
 	reportDateRange: 'previous_month',
-	geotags: []
+	geotags: [],
+	mqttOfflineAlertIntervalMinutes: 15
 };
 
 let globalSettings: DashboardSettings | null = null;

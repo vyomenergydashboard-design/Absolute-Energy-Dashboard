@@ -311,11 +311,6 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 					annotations: bandAnnotations as any,
 					xaxis: {
 						type: 'date',
-						// Pin the axis to the full 6 AM → 6 AM window so gaps don't shrink the range
-						range: [
-							windowStart.format('YYYY-MM-DD HH:mm:ss'),
-							windowEnd.format('YYYY-MM-DD HH:mm:ss')
-						],
 						automargin: true,
 						showgrid: false,
 						showline: false,
@@ -350,7 +345,7 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 				onUnhover={() => setHoveredTraceIndex(null)}
 				useResizeHandler
 				style={{ width: '100%', height: '100%' }}
-				config={{ responsive: true, displayModeBar: 'hover', scrollZoom: true }}
+				config={{ responsive: true, displayModeBar: 'hover', scrollZoom: true, displaylogo: false, modeBarButtonsToRemove: ['toImage', 'zoomIn2d', 'zoomOut2d', 'zoom2d'] }}
 			/>
 		</div>
 	);

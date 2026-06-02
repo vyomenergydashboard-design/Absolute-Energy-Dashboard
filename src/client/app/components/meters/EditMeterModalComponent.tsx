@@ -267,7 +267,7 @@ export default function EditMeterModalComponent(props: EditMeterModalComponentPr
 	};
 
 	const handleStringChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-		setLocalMeterEdits({ ...localMeterEdits, [e.target.name]: e.target.value.trim() });
+		setLocalMeterEdits({ ...localMeterEdits, [e.target.name]: e.target.value });
 	};
 
 	const handleBooleanChange = (e: React.ChangeEvent<HTMLInputElement>) => {

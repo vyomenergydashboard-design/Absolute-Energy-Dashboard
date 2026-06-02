@@ -297,135 +297,7 @@ export default function PreferencesComponent() {
 					</FormGroup>
 				</section>
 
-				{/* Site Settings */}
-				<section>
-					<h4 style={sectionHeaderStyle} className="admin-section-header">{translate('site.settings')}</h4>
 
-					<FormGroup style={formGroupStyle}>
-						<Label style={labelStyleNew}>
-							{translate('site.title')}
-						</Label>
-						<Input
-							type='text'
-							placeholder={translate('name')}
-							value={localAdminPref.displayTitle}
-							onChange={e => makeLocalChanges('displayTitle', e.target.value)}
-							maxLength={50}
-							style={inputStyle}
-						/>
-					</FormGroup>
-
-					<FormGroup style={formGroupStyle}>
-						<Label style={labelStyleNew}>
-							{translate('default.language')}
-						</Label>
-						<div className="d-flex align-items-center flex-wrap">
-							<div className="d-flex align-items-center" style={{ marginRight: '20px' }}>
-								<Input
-									type='radio'
-									name='languageTypes'
-									id="langEnglish"
-									value={LanguageTypes.en}
-									onChange={e => makeLocalChanges('defaultLanguage', e.target.value)}
-									checked={localAdminPref.defaultLanguage === LanguageTypes.en}
-									style={{ marginRight: '8px', cursor: 'pointer' }}
-								/>
-								<Label htmlFor="langEnglish" style={{ margin: 0, cursor: 'pointer', fontWeight: 'normal' }}>
-									English
-								</Label>
-							</div>
-							<div className="d-flex align-items-center" style={{ marginRight: '20px' }}>
-								<Input
-									type='radio'
-									name='languageTypes'
-									id="langFrench"
-									value={LanguageTypes.fr}
-									onChange={e => makeLocalChanges('defaultLanguage', e.target.value)}
-									checked={localAdminPref.defaultLanguage === LanguageTypes.fr}
-									style={{ marginRight: '8px', cursor: 'pointer' }}
-								/>
-								<Label htmlFor="langFrench" style={{ margin: 0, cursor: 'pointer', fontWeight: 'normal' }}>
-									Français
-								</Label>
-							</div>
-							<div className="d-flex align-items-center">
-								<Input
-									type='radio'
-									name='languageTypes'
-									id="langSpan"
-									value={LanguageTypes.es}
-									onChange={e => makeLocalChanges('defaultLanguage', e.target.value)}
-									checked={localAdminPref.defaultLanguage === LanguageTypes.es}
-									style={{ marginRight: '8px', cursor: 'pointer' }}
-								/>
-								<Label htmlFor="langSpan" style={{ margin: 0, cursor: 'pointer', fontWeight: 'normal' }}>
-									Español
-								</Label>
-							</div>
-						</div>
-					</FormGroup>
-
-					<FormGroup style={formGroupStyle}>
-						<Label style={labelStyleNew}>
-							{translate('default.time.zone')}
-						</Label>
-						<div style={{ maxWidth: '400px' }}>
-							<TimeZoneSelect
-								current={localAdminPref.defaultTimezone}
-								handleClick={e => makeLocalChanges('defaultTimezone', e)}
-							/>
-						</div>
-					</FormGroup>
-
-					<FormGroup style={formGroupStyle}>
-						<Label style={labelStyleNew}>
-							{translate('default.warning.file.size')}
-						</Label>
-						<Input
-							type='number'
-							value={localAdminPref.defaultWarningFileSize}
-							onChange={e => makeLocalChanges('defaultWarningFileSize', e.target.value)}
-							min='0'
-							max={Number(localAdminPref.defaultFileSizeLimit)}
-							maxLength={50}
-							invalid={invalidFuncs.warningFileSize()}
-							style={inputStyle}
-						/>
-						<FormFeedback>
-							<FormattedMessage id="error.bounds" values={{ min: 0, max: Number(localAdminPref.defaultFileSizeLimit) }} />
-						</FormFeedback>
-					</FormGroup>
-
-					<FormGroup style={formGroupStyle}>
-						<Label style={labelStyleNew}>
-							{translate('default.file.size.limit')}
-						</Label>
-						<Input
-							type='number'
-							value={localAdminPref.defaultFileSizeLimit}
-							onChange={e => makeLocalChanges('defaultFileSizeLimit', e.target.value)}
-							min={Number(localAdminPref.defaultWarningFileSize)}
-							maxLength={50}
-							invalid={invalidFuncs.fileSizeLimit()}
-							style={inputStyle}
-						/>
-						<FormFeedback>
-							<FormattedMessage id="error.bounds" values={{ min: Number(localAdminPref.defaultWarningFileSize), max: Infinity }} />
-						</FormFeedback>
-					</FormGroup>
-
-					<FormGroup style={formGroupStyle}>
-						<Label style={labelStyleNew}>
-							<FormattedMessage id='default.help.url' />
-						</Label>
-						<Input
-							type='text'
-							value={localAdminPref.defaultHelpUrl}
-							onChange={e => makeLocalChanges('defaultHelpUrl', e.target.value)}
-							style={inputStyle}
-						/>
-					</FormGroup>
-				</section>
 
 				{/* Dashboard Settings */}
 				<DashboardSettingsSection />
@@ -819,6 +691,21 @@ function DashboardSettingsSection() {
 					onChange={e => { updateSettings({ energyBudgetKwh: parseFloat(e.target.value) || 0 }); setSaved(false); }}
 					style={inputStyle}
 					placeholder="e.g. 15000"
+				/>
+			</FormGroup>
+
+			<FormGroup style={formGroupStyle}>
+				<Label style={labelStyleNew}>MQTT Offline Alert Interval (Minutes)</Label>
+				<p style={{ fontSize: '12px', color: '#9CA3AF', marginBottom: '8px', marginTop: 0 }}>
+					Set the number of minutes the system will wait after the last reading before triggering an offline ALARM and email notification.
+				</p>
+				<Input
+					type='number'
+					min={1}
+					value={settings.mqttOfflineAlertIntervalMinutes ?? 15}
+					onChange={e => { updateSettings({ mqttOfflineAlertIntervalMinutes: parseInt(e.target.value) || 15 }); setSaved(false); }}
+					style={inputStyle}
+					placeholder="e.g. 15"
 				/>
 			</FormGroup>
 

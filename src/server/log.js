@@ -27,6 +27,7 @@ class LogLevel {
 LogLevel.DEBUG = new LogLevel('DEBUG', 40);
 LogLevel.INFO = new LogLevel('INFO', 30);
 LogLevel.WARN = new LogLevel('WARN', 20);
+LogLevel.ALARM = new LogLevel('ALARM', 15);
 LogLevel.ERROR = new LogLevel('ERROR', 10);
 LogLevel.SILENT = new LogLevel('SILENT', Number.NEGATIVE_INFINITY);
 
@@ -159,6 +160,16 @@ class Logger {
 	 */
 	error(message, error = null, skipMail = false) {
 		this.log(LogLevel.ERROR, message, error, skipMail);
+	}
+
+	/**
+	 * Log the given message at the ALARM level
+	 * @param {String} message the message to log
+	 * @param {Error?} error An optional error object to include information about
+	 * @param {boolean?} skipMail Don't e-mail this message even if we would normally emit an e-mail for this level.
+	 */
+	alarm(message, error = null, skipMail = false) {
+		this.log(LogLevel.ALARM, message, error, skipMail);
 	}
 
 }

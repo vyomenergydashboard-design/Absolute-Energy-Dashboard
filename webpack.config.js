@@ -41,6 +41,12 @@ const config = {
 	},
 	module: {
 		rules: [
+			{
+				test: /\.m?js$/,
+				resolve: {
+					fullySpecified: false
+				}
+			},
 			// All TypeScript ('.ts' or '.tsx') will be handled by 'awesome-typescript-loader'.
 			{ test: /\.[jt]sx?$/, exclude: /node_modules/, use: { loader: 'ts-loader', options: { transpileOnly: true } } },
 			{
@@ -55,7 +61,7 @@ const config = {
 				]
 			},
 			// All output '.js' files will have any sourcemaps re-processed by 'source-map-loader'.
-			{ enforce: 'pre', test: /\.js$/, use: [{ loader: 'source-map-loader' }] }
+			{ enforce: 'pre', test: /\.js$/, exclude: /node_modules/, use: [{ loader: 'source-map-loader' }] }
 		]
 	},
 	output: {

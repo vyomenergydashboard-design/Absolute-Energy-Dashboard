@@ -23,11 +23,11 @@ async function getTransporter() {
 	});
 }
 
-async function sendMqttOfflineAlertEmail(sourceName, lastSeenTime) {
+async function sendMqttOfflineAlertEmail(sourceName, lastSeenTime, alertIntervalMinutes, reportRecipientEmail) {
 	const transporter = await getTransporter();
 	if (!transporter) return;
 
-	const recipientEmail = config.mailer.to;
+	const recipientEmail = reportRecipientEmail || config.mailer.to;
 	if (!recipientEmail) return;
 
 	const formattedTime = lastSeenTime 
@@ -61,7 +61,7 @@ async function sendMqttOfflineAlertEmail(sourceName, lastSeenTime) {
 					</tr>
 				</table>
 				<p style="margin:20px 0 0;font-size:12px;color:#9ca3af;line-height:1.4;">
-					This email is generated automatically because the inactive interval has exceeded 15 minutes. Please verify your MQTT Broker URL, credentials, topic subscriptions, and broker connection.
+					This email is generated automatically because the inactive interval has exceeded ${alertIntervalMinutes} minutes. Please verify your MQTT Broker URL, credentials, topic subscriptions, and broker connection.
 				</p>
 			</div>
 		</div>
@@ -98,6 +98,22 @@ async function checkMqttStatus() {
 		);
 		if (!activeSource || !activeSource.broker_url) return;
 
+		// Read the configured interval from dashboard_settings
+		const dsRow = await db.oneOrNone(`SELECT value FROM global_settings WHERE key = 'dashboard_settings'`);
+		let alertIntervalMinutes = 15;
+		let reportRecipientEmail = null;
+		if (dsRow && dsRow.value) {
+			try {
+				const ds = JSON.parse(dsRow.value);
+				if (ds.mqttOfflineAlertIntervalMinutes) {
+					alertIntervalMinutes = Number(ds.mqttOfflineAlertIntervalMinutes);
+				}
+				if (ds.reportRecipientEmail) {
+					reportRecipientEmail = ds.reportRecipientEmail;
+				}
+			} catch(e) {}
+		}
+
 		// 2. Query the latest reading timestamp for meters of this source
 		const latestReadingRow = await db.oneOrNone(`
 			SELECT MAX(r.end_timestamp) as last_time
@@ -107,7 +123,7 @@ async function checkMqttStatus() {
 		`, [activeId]);
 
 		const lastTime = latestReadingRow ? latestReadingRow.last_time : null;
-		const thresholdMs = 15 * 60 * 1000; // 15 minutes to allow for 5-minute MQTT transmission intervals
+		const thresholdMs = alertIntervalMinutes * 60 * 1000;
 		const sourceName = activeSource.topic || activeSource.broker_url;
 
 		let offline = false;
@@ -123,18 +139,19 @@ async function checkMqttStatus() {
 		if (offline) {
 			if (!isOfflineState) {
 				isOfflineState = true;
-				log.warn(`[MQTT Alert] Alert Triggered! Active MQTT source "${sourceName}" is offline. Last seen: ${lastTime}`);
+				log.alarm(`[MQTT Alert] Alert Triggered! Active MQTT source "${sourceName}" is offline. Last seen: ${lastTime}`);
 			}
 
 			// Send email with 1 hour cooldown limit
 			const now = Date.now();
 			if (now - lastEmailSentTime > EMAIL_COOLDOWN) {
 				lastEmailSentTime = now;
-				sendMqttOfflineAlertEmail(sourceName, lastTime);
+				sendMqttOfflineAlertEmail(sourceName, lastTime, alertIntervalMinutes, reportRecipientEmail);
 			}
 		} else {
 			if (isOfflineState) {
 				isOfflineState = false;
+				lastEmailSentTime = 0;
 				log.info(`[MQTT Alert] Alert Cleared! Active MQTT source "${sourceName}" is back online.`);
 			}
 		}

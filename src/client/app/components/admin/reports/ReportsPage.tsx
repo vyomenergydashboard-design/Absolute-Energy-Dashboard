@@ -222,8 +222,12 @@ export default function ReportsPage() {
 				: getSiblingMeter(['kvah']);
 			const lagMeter = getSiblingMeter(['kvarh_lag', 'rkvah_lag']);
 			const leadMeter = getSiblingMeter(['kvarh_lead', 'rkvah_lead']);
-			const kwMeter = getSiblingMeter(['md_kw', 'kw_md', 'kw']);
-			const kvaMeter = getSiblingMeter(['md_kva', 'kva_md', 'kva']);
+			const kwMeter = settings.reportKwMeterId
+				? allMeters?.find(m => m.id === settings.reportKwMeterId)
+				: getSiblingMeter(['md_kw', 'kw_md', 'kw']);
+			const kvaMeter = settings.reportKvaMeterId
+				? allMeters?.find(m => m.id === settings.reportKvaMeterId)
+				: getSiblingMeter(['md_kva', 'kva_md', 'kva']);
 
 			const fetchMetric = async (meter: any, isPower: boolean) => {
 				if (!meter) return { value: 0, start: 0, end: 0, raw: [] };
@@ -575,7 +579,7 @@ export default function ReportsPage() {
 				padding: '20px',
 				borderRadius: '12px',
 				border: isDarkMode ? '1px solid #30363d' : '1px solid #E5E7EB',
-				maxWidth: '800px',
+				maxWidth: '1000px',
 				margin: '0 auto 24px'
 			}}>
 				<h3 style={{ fontSize: '16px', fontWeight: '700', marginBottom: '20px', color: isDarkMode ? '#fff' : '#0d2d5e' }}>
@@ -595,6 +599,34 @@ export default function ReportsPage() {
 							style={{ fontSize: '12px', background: isDarkMode ? '#0d1117' : '#ffffff', color: isDarkMode ? '#e6edf3' : '#000', borderColor: isDarkMode ? '#30363d' : '#ccc' }}
 						>
 							<option value="">Auto-detect KVAH sibling</option>
+							{allMeters?.slice().sort((a, b) => (a.identifier || '').localeCompare(b.identifier || '')).map(m => (
+								<option key={m.id} value={m.id}>{m.name || m.identifier}</option>
+							))}
+						</select>
+					</div>
+					<div style={{ flex: 1, minWidth: '160px' }}>
+						<label style={{ fontSize: '11px', color: isDarkMode ? '#8b949e' : '#6B7280', display: 'block', marginBottom: '4px' }}>KW Data Source</label>
+						<select
+							className="form-select"
+							value={settings.reportKwMeterId || ''}
+							onChange={e => updateSettings({ reportKwMeterId: e.target.value ? Number(e.target.value) : null })}
+							style={{ fontSize: '12px', background: isDarkMode ? '#0d1117' : '#ffffff', color: isDarkMode ? '#e6edf3' : '#000', borderColor: isDarkMode ? '#30363d' : '#ccc' }}
+						>
+							<option value="">Auto-detect KW sibling</option>
+							{allMeters?.slice().sort((a, b) => (a.identifier || '').localeCompare(b.identifier || '')).map(m => (
+								<option key={m.id} value={m.id}>{m.name || m.identifier}</option>
+							))}
+						</select>
+					</div>
+					<div style={{ flex: 1, minWidth: '160px' }}>
+						<label style={{ fontSize: '11px', color: isDarkMode ? '#8b949e' : '#6B7280', display: 'block', marginBottom: '4px' }}>KVA Data Source</label>
+						<select
+							className="form-select"
+							value={settings.reportKvaMeterId || ''}
+							onChange={e => updateSettings({ reportKvaMeterId: e.target.value ? Number(e.target.value) : null })}
+							style={{ fontSize: '12px', background: isDarkMode ? '#0d1117' : '#ffffff', color: isDarkMode ? '#e6edf3' : '#000', borderColor: isDarkMode ? '#30363d' : '#ccc' }}
+						>
+							<option value="">Auto-detect KVA sibling</option>
 							{allMeters?.slice().sort((a, b) => (a.identifier || '').localeCompare(b.identifier || '')).map(m => (
 								<option key={m.id} value={m.id}>{m.name || m.identifier}</option>
 							))}

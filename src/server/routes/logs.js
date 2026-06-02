@@ -37,7 +37,7 @@ const validLogMsg = {
 		},
 		logTypes: {
 			type: 'string',
-			pattern: '^(INFO|WARN|ERROR|SILENT|DEBUG)(,(INFO|WARN|ERROR|SILENT|DEBUG))*$'
+			pattern: '^(INFO|WARN|ERROR|SILENT|DEBUG|ALARM)(,(INFO|WARN|ERROR|SILENT|DEBUG|ALARM))*$'
 		},
 		logLimit: {
 			type: 'string',

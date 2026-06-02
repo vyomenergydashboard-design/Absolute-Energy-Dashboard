@@ -58,47 +58,91 @@ NO time-scaling (3600/duration) is applied.
 
 CREATE MATERIALIZED VIEW IF NOT EXISTS
 daily_readings_unit
-	AS SELECT
-		r.meter_id AS meter_id,
-		-- Just take the average raw reading for the day
-		(sum(r.reading * extract(EPOCH FROM (least(r.end_timestamp, gen.interval_start + '1 day'::INTERVAL) - greatest(r.start_timestamp, gen.interval_start)))) / 
-		 sum(extract(EPOCH FROM (least(r.end_timestamp, gen.interval_start + '1 day'::INTERVAL) - greatest(r.start_timestamp, gen.interval_start))))) AS reading_rate,
+	AS 
+	WITH pre_split AS (
+		-- 1. Readings that do NOT cross a day boundary (the vast majority)
+		SELECT 
+			r.meter_id,
+			r.reading,
+			r.start_timestamp,
+			r.end_timestamp,
+			date_trunc('day', r.start_timestamp) AS interval_start
+		FROM readings r
+		WHERE date_trunc('day', r.start_timestamp) = date_trunc('day', r.end_timestamp - INTERVAL '1 microsecond')
 		
-		max(r.reading) as max_rate,
-		min(r.reading) as min_rate,
+		UNION ALL
 		
-		tstzrange(gen.interval_start, gen.interval_start + '1 day'::INTERVAL, '()') AS time_interval
-	FROM readings r
-	INNER JOIN meters m ON r.meter_id = m.id
-	CROSS JOIN LATERAL generate_series(
-		date_trunc('day', r.start_timestamp),
-		date_trunc_up('day', r.end_timestamp) - '1 day'::INTERVAL,
-		'1 day'::INTERVAL
-	) gen(interval_start)
-	GROUP BY r.meter_id, gen.interval_start
-	ORDER BY gen.interval_start, r.meter_id;
+		-- 2. Readings that DO cross a day boundary (rare)
+		SELECT 
+			r.meter_id,
+			r.reading,
+			r.start_timestamp,
+			r.end_timestamp,
+			gen.interval_start
+		FROM readings r
+		CROSS JOIN LATERAL generate_series(
+			date_trunc('day', r.start_timestamp),
+			date_trunc_up('day', r.end_timestamp) - '1 day'::INTERVAL,
+			'1 day'::INTERVAL
+		) gen(interval_start)
+		WHERE date_trunc('day', r.start_timestamp) != date_trunc('day', r.end_timestamp - INTERVAL '1 microsecond')
+	)
+	SELECT
+		p.meter_id AS meter_id,
+		(sum(p.reading * extract(EPOCH FROM (least(p.end_timestamp, p.interval_start + '1 day'::INTERVAL) - greatest(p.start_timestamp, p.interval_start)))) / 
+		 sum(extract(EPOCH FROM (least(p.end_timestamp, p.interval_start + '1 day'::INTERVAL) - greatest(p.start_timestamp, p.interval_start))))) AS reading_rate,
+		
+		max(p.reading) as max_rate,
+		min(p.reading) as min_rate,
+		
+		tstzrange(p.interval_start, p.interval_start + '1 day'::INTERVAL, '()') AS time_interval
+	FROM pre_split p
+	GROUP BY p.meter_id, p.interval_start
+	ORDER BY p.interval_start, p.meter_id;
 
 CREATE MATERIALIZED VIEW IF NOT EXISTS
 hourly_readings_unit
-	AS SELECT
-		r.meter_id AS meter_id,
-		-- Just take the average raw reading for the hour
-		(sum(r.reading * extract(EPOCH FROM (least(r.end_timestamp, gen.interval_start + '1 hour'::INTERVAL) - greatest(r.start_timestamp, gen.interval_start)))) / 
-		 sum(extract(EPOCH FROM (least(r.end_timestamp, gen.interval_start + '1 hour'::INTERVAL) - greatest(r.start_timestamp, gen.interval_start))))) AS reading_rate,
+	AS 
+	WITH pre_split AS (
+		-- 1. Readings that do NOT cross an hour boundary (the vast majority)
+		SELECT 
+			r.meter_id,
+			r.reading,
+			r.start_timestamp,
+			r.end_timestamp,
+			date_trunc('hour', r.start_timestamp) AS interval_start
+		FROM readings r
+		WHERE date_trunc('hour', r.start_timestamp) = date_trunc('hour', r.end_timestamp - INTERVAL '1 microsecond')
+		
+		UNION ALL
+		
+		-- 2. Readings that DO cross an hour boundary (rare)
+		SELECT 
+			r.meter_id,
+			r.reading,
+			r.start_timestamp,
+			r.end_timestamp,
+			gen.interval_start
+		FROM readings r
+		CROSS JOIN LATERAL generate_series(
+			date_trunc('hour', r.start_timestamp),
+			date_trunc_up('hour', r.end_timestamp) - '1 hour'::INTERVAL,
+			'1 hour'::INTERVAL
+		) gen(interval_start)
+		WHERE date_trunc('hour', r.start_timestamp) != date_trunc('hour', r.end_timestamp - INTERVAL '1 microsecond')
+	)
+	SELECT
+		p.meter_id AS meter_id,
+		(sum(p.reading * extract(EPOCH FROM (least(p.end_timestamp, p.interval_start + '1 hour'::INTERVAL) - greatest(p.start_timestamp, p.interval_start)))) / 
+		 sum(extract(EPOCH FROM (least(p.end_timestamp, p.interval_start + '1 hour'::INTERVAL) - greatest(p.start_timestamp, p.interval_start))))) AS reading_rate,
 
-		max(r.reading) as max_rate,
-		min(r.reading) as min_rate,
+		max(p.reading) as max_rate,
+		min(p.reading) as min_rate,
 
-		tstzrange(gen.interval_start, gen.interval_start + '1 hour'::INTERVAL, '()') AS time_interval
-	FROM readings r
-	INNER JOIN meters m ON r.meter_id = m.id
-	CROSS JOIN LATERAL generate_series(
-		date_trunc('hour', r.start_timestamp),
-		date_trunc_up('hour', r.end_timestamp) - '1 hour'::INTERVAL,
-		'1 hour'::INTERVAL
-	) gen(interval_start)
-	GROUP BY r.meter_id, gen.interval_start
-	ORDER BY gen.interval_start, r.meter_id;
+		tstzrange(p.interval_start, p.interval_start + '1 hour'::INTERVAL, '()') AS time_interval
+	FROM pre_split p
+	GROUP BY p.meter_id, p.interval_start
+	ORDER BY p.interval_start, p.meter_id;
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_unique_hourly_readings_unit ON hourly_readings_unit (meter_id, time_interval);
 CREATE INDEX IF NOT EXISTS idx_hourly_readings_unit ON hourly_readings_unit USING GIST(time_interval, meter_id);

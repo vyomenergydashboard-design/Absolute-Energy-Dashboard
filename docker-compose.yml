@@ -15,7 +15,7 @@ services:
         networks:
             - oed_net
         build: ./containers/database/
-        command: postgres -c autovacuum_naptime=120s -c autovacuum_vacuum_scale_factor=0.2 -c autovacuum_analyze_scale_factor=0.1 -c autovacuum_vacuum_cost_delay=50ms -c autovacuum_vacuum_cost_limit=100 -c shared_buffers=128MB -c work_mem=4MB -c maintenance_work_mem=64MB
+        command: postgres -c autovacuum_naptime=300s -c autovacuum_vacuum_scale_factor=0.2 -c autovacuum_analyze_scale_factor=0.1 -c autovacuum_vacuum_cost_delay=100ms -c autovacuum_vacuum_cost_limit=100 -c shared_buffers=128MB -c work_mem=4MB -c maintenance_work_mem=64MB
         environment:
             # Custom PGDATA per recommendations from official Docker page
             - PGDATA=/var/lib/postgresql/data/pgdata
@@ -56,6 +56,8 @@ services:
             - OED_MAIL_FROM=vyomenergydashboard@gmail.com
             - OED_MAIL_TO=vyomenergydashboard@gmail.com
             - OED_MAIL_ORG=Vyom Energy Dashboard
+            # Set to 4 hours (14400000 ms) to aggressively save CPU credits by reducing database view refreshes
+            - OED_MQTT_REFRESH_INTERVAL=14400000
             # Changing this value does not impact what OED displays.
             # What it will change is the date/time stamp on logs, notes and change dates that place the current date/time.
             # It can also impact the interpretation of readings sent to OED such as Unix timestamps.
@@ -71,10 +73,10 @@ services:
             - oed_net
 
         restart: unless-stopped
-        # Volume mount disabled in production mode (uses built code inside image)
-        # volumes:
-        #     - ./:/usr/src/app
-        #     - /usr/src/app/node_modules
+        # Volume mounts enabled in development mode
+        volumes:
+            - ./:/usr/src/app
+            - /usr/src/app/node_modules
         # Map the default port.
         ports:
             - "3000:3000" # Should be commented out if you uncomment 80:3000 below.

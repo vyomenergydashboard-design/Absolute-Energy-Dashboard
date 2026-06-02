@@ -89,6 +89,7 @@ export default function RadarChartComponent() {
 	let colorIdx = 0;
 
 	const datasets: any[] = [];
+	const timeToTheta = new Map<number, string>();
 
 	if (meterIsLoading || groupIsLoading) {
 		return <SpinnerComponent loading width={50} height={50} />;
@@ -138,6 +139,7 @@ export default function RadarChartComponent() {
 						// The angular value is the date, internationalized.
 						const thetaVal = timeReading.format('ddd, ll LTS');
 						thetaData.push(thetaVal);
+						timeToTheta.set(timeReading.valueOf(), thetaVal);
 						// The scaling is the factor to change the reading by.
 						const readingValue = reading.reading * scaling;
 						rData.push(readingValue);
@@ -152,7 +154,11 @@ export default function RadarChartComponent() {
 						text: hoverText,
 						hoverinfo: 'text',
 						type: 'scatterpolar',
-						mode: 'lines',
+						mode: 'lines+markers',
+						marker: {
+							size: 6,
+							color: chartColors[colorIdx % chartColors.length]
+						},
 						line: {
 							shape: 'spline',
 							width: 2,
@@ -195,6 +201,7 @@ export default function RadarChartComponent() {
 						// The angular value is the date, internationalized.
 						const thetaVal = timeReading.format('ddd, ll LTS');
 						thetaData.push(thetaVal);
+						timeToTheta.set(timeReading.valueOf(), thetaVal);
 						// The scaling is the factor to change the reading by.
 						const readingValue = reading.reading * scaling;
 						rData.push(readingValue);
@@ -209,7 +216,11 @@ export default function RadarChartComponent() {
 						text: hoverText,
 						hoverinfo: 'text',
 						type: 'scatterpolar',
-						mode: 'lines',
+						mode: 'lines+markers',
+						marker: {
+							size: 6,
+							color: chartColors[colorIdx % chartColors.length]
+						},
 						line: {
 							shape: 'spline',
 							width: 2,
@@ -259,23 +270,23 @@ export default function RadarChartComponent() {
 			// Maximum number of ticks, represents 12 months. Too many is cluttered so this seems good value.
 			// Plotly shows less if only a few points.
 
-			const { calcMin, calcMax, hasData } = React.useMemo(() => {
-				let min = Number.MAX_VALUE;
-				let max = -Number.MAX_VALUE;
-				let found = false;
-				for (const ds of datasets) {
-					if (ds.r) {
-						for (const val of ds.r) {
-							if (typeof val === 'number') {
-								if (val < min) min = val;
-								if (val > max) max = val;
-								found = true;
-							}
+			let min = Number.MAX_VALUE;
+			let max = -Number.MAX_VALUE;
+			let found = false;
+			for (const ds of datasets) {
+				if (ds.r) {
+					for (const val of ds.r) {
+						if (typeof val === 'number') {
+							if (val < min) min = val;
+							if (val > max) max = val;
+							found = true;
 						}
 					}
 				}
-				return { calcMin: min, calcMax: max, hasData: found };
-			}, [datasets]);
+			}
+			const calcMin = min;
+			const calcMax = max;
+			const hasData = found;
 
 			let yRange: [number, number] | undefined = undefined;
 			if (hasData) {
@@ -290,14 +301,8 @@ export default function RadarChartComponent() {
 
 			const maxTicks = 12;
 
-			const uniqueThetas = new Set<string>();
-			datasets.forEach(d => d.theta.forEach((t: string) => uniqueThetas.add(t)));
-
-			const sortedCategories = Array.from(uniqueThetas).sort((a, b) => {
-				const mA = moment(a, 'ddd, ll LTS');
-				const mB = moment(b, 'ddd, ll LTS');
-				return mA.valueOf() - mB.valueOf();
-			});
+			const sortedTimes = Array.from(timeToTheta.keys()).sort((a, b) => a - b);
+			const sortedCategories = sortedTimes.map(ts => timeToTheta.get(ts)!);
 
 			layout = {
 				font: { family: 'Inter, sans-serif', color: isDarkMode ? 'white' : '#111111' },
@@ -340,6 +345,13 @@ export default function RadarChartComponent() {
 					b: 20,
 					l: 40,
 					r: 40
+				},
+				hovermode: 'closest',
+				hoverlabel: {
+					bgcolor: isDarkMode ? '#1f2937' : '#ffffff',
+					bordercolor: isDarkMode ? '#374151' : '#e5e7eb',
+					font: { family: 'Inter, sans-serif', size: 12, color: isDarkMode ? '#ffffff' : '#1f2937' },
+					namelength: -1
 				}
 			};
 		}

@@ -7,6 +7,7 @@ import { selectCurrentUserState } from '../redux/slices/currentUserSlice';
 import './dashboard.css';
 import LogoComponent from './LogoComponent';
 import { useDashboardSettings } from '../hooks/useDashboardSettings';
+import { toast } from 'react-toastify';
 
 // eslint-disable-next-line jsdoc/require-param-description
 export default function Nav({ style }: { style?: React.CSSProperties }) {
@@ -26,7 +27,7 @@ export default function Nav({ style }: { style?: React.CSSProperties }) {
 	useEffect(() => {
 		if (notificationOpen) {
 			setNotifLoading(true);
-			fetch('/api/logs/logsmsg/getLogsByDateRangeAndType?timeInterval=all&logTypes=INFO,WARN,ERROR&logLimit=15', {
+			fetch('/api/logs/logsmsg/getLogsByDateRangeAndType?timeInterval=all&logTypes=ALARM,INFO,WARN,ERROR&logLimit=15', {
 				headers: {
 					'token': token || ''
 				}
@@ -48,6 +49,37 @@ export default function Nav({ style }: { style?: React.CSSProperties }) {
 				});
 		}
 	}, [notificationOpen, token]);
+
+	// Poll for new alarms every 60 seconds to show a popup toast
+	const [lastSeenAlarmTime, setLastSeenAlarmTime] = useState<number>(Date.now());
+	
+	useEffect(() => {
+		const pollAlarms = () => {
+			if (!token) return;
+			fetch('/api/logs/logsmsg/getLogsByDateRangeAndType?timeInterval=all&logTypes=ALARM&logLimit=1', {
+				headers: { 'token': token }
+			})
+				.then(res => res.json())
+				.then(data => {
+					if (Array.isArray(data) && data.length > 0) {
+						const latestAlarm = data[0];
+						const alarmTimeMs = new Date(latestAlarm.logTime).getTime();
+						
+						setLastSeenAlarmTime(prevTime => {
+							if (alarmTimeMs > prevTime) {
+								toast.error(`🚨 [MQTT ALARM] ${latestAlarm.logMessage}`, { autoClose: false, position: toast.POSITION.TOP_RIGHT });
+								return alarmTimeMs;
+							}
+							return prevTime;
+						});
+					}
+				})
+				.catch(err => console.error('Failed to poll alarms', err));
+		};
+
+		const interval = setInterval(pollAlarms, 60000);
+		return () => clearInterval(interval);
+	}, [token]);
 
 	// Get the selected device label for the header
 	const getSelectedDeviceLabel = (): string => {
@@ -103,6 +135,7 @@ export default function Nav({ style }: { style?: React.CSSProperties }) {
 
 	const getLogIcon = (type: string) => {
 		switch (type) {
+			case 'ALARM': return 'alarm';
 			case 'ERROR': return 'error';
 			case 'WARN': return 'warning';
 			default: return 'info';
@@ -111,6 +144,7 @@ export default function Nav({ style }: { style?: React.CSSProperties }) {
 
 	const getLogColor = (type: string) => {
 		switch (type) {
+			case 'ALARM': return '#dc2626';
 			case 'ERROR': return '#ef4444';
 			case 'WARN': return '#f59e0b';
 			default: return '#3b5bfe';

@@ -25,6 +25,7 @@ const PER_PAGE = 20;
 
 enum LogTypes {
 	ERROR = 'ERROR',
+	ALARM = 'ALARM',
 	INFO = 'INFO',
 	WARN = 'WARN',
 	DEBUG = 'DEBUG',

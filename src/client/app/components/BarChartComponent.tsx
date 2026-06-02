@@ -212,8 +212,8 @@ export default function BarChartComponent() {
 
 		const sliderRange: [string, string] | undefined = sliderRangeInterval?.getIsBounded()
 			? [
-				sliderRangeInterval.getStartTimestamp()!.utc().toISOString(),
-				sliderRangeInterval.getEndTimestamp()!.utc().toISOString()
+				sliderRangeInterval.getStartTimestamp()!.format('YYYY-MM-DD HH:mm:ss'),
+				sliderRangeInterval.getEndTimestamp()!.format('YYYY-MM-DD HH:mm:ss')
 			]
 			: undefined;
 		const xRange: [string, string] = sliderRange ?? [minDate, maxDate];

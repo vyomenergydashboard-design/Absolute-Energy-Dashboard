@@ -17,7 +17,10 @@ import { selectLineUnitLabel } from '../redux/selectors/plotlyDataSelectors';
 import { selectSelectedLanguage, selectTheme } from '../redux/slices/appStateSlice';
 import Locales from '../types/locales';
 import { useTranslate } from '../redux/componentHooks';
-import { setInitialXAxisRange, selectSliderRangeInterval, selectYMin, selectYMax, setYMin, setYMax, selectQueryTimeInterval } from '../redux/slices/graphSlice';
+import {
+	setInitialXAxisRange, selectSliderRangeInterval, selectYMin, selectYMax,
+	setYMin, setYMax, selectQueryTimeInterval, changeSliderRange
+} from '../redux/slices/graphSlice';
 
 
 /**
@@ -261,8 +264,8 @@ export default function LineChartComponent() {
 		}
 		const sliderRange: [string, string] | undefined = sliderRangeInterval?.getIsBounded()
 			? [
-				sliderRangeInterval.getStartTimestamp()!.utc().toISOString(),
-				sliderRangeInterval.getEndTimestamp()!.utc().toISOString()
+				sliderRangeInterval.getStartTimestamp()!.local().format('YYYY-MM-DD HH:mm:ss'),
+				sliderRangeInterval.getEndTimestamp()!.local().format('YYYY-MM-DD HH:mm:ss')
 			]
 			: undefined;
 		// Either sets the xRange to the minDate maxDate or the saved slider range. This keeps the range from resetting when we toggle error bars.
@@ -360,24 +363,22 @@ export default function LineChartComponent() {
 		] : [];
 
 		return (
-			<div style={{ position: 'relative', width: '100%', height: '100%' }}>
+			<div style={{ display: 'flex', flexDirection: 'column', width: '100%', height: '100%', gap: '8px', position: 'relative' }}>
 				{/* Band info box */}
 				{hasData && globalMax > -Number.MAX_VALUE && (
 					<div style={{
-						position: 'absolute',
-						top: '4px',
-						right: '60px',
-						zIndex: 10,
 						display: 'flex',
 						gap: '12px',
 						alignItems: 'center',
+						justifyContent: 'space-between',
 						padding: '6px 14px',
 						borderRadius: '10px',
 						background: isDarkMode ? 'rgba(22,27,34,0.85)' : 'rgba(255,255,255,0.9)',
 						border: isDarkMode ? '1px solid #30363d' : '1px solid #E5E7EB',
 						backdropFilter: 'blur(6px)',
 						fontFamily: 'Inter, sans-serif',
-						fontSize: '10px'
+						fontSize: '11px',
+						boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)'
 					}}>
 						<span style={{ color: isDarkMode ? '#EF4444' : '#DC2626', fontWeight: 600 }}>
 							▲ Max: {globalMax.toPrecision(5)}{maxTraceName ? ` (${maxTraceName})` : ''}
@@ -396,10 +397,11 @@ export default function LineChartComponent() {
 						</span>
 					</div>
 				)}
-				<Plot
-					useResizeHandler={true}
-					data={data}
-					style={{ width: '100%', height: '100%' }}
+				<div style={{ flexGrow: 1, position: 'relative', width: '100%', height: '100%', minHeight: 0 }}>
+					<Plot
+						useResizeHandler={true}
+						data={data}
+						style={{ width: '100%', height: '100%' }}
 					layout={{
 						font: { family: 'Inter, sans-serif', color: isDarkMode ? '#FFFFFF' : '#111111' },
 						paper_bgcolor: 'transparent',
@@ -448,6 +450,20 @@ export default function LineChartComponent() {
 						displaylogo: false,
 						modeBarButtons: [[
 							{
+								name: 'autoscale',
+								title: translate('autoscale') || 'Autoscale',
+								icon: {
+									width: 24,
+									height: 24,
+									path: 'M4 4h6v2H6.4l4.8 4.8-1.4 1.4L5 7.4V11H4V4zm16 0h-6v2h3.6l-4.8 4.8 1.4 1.4 4.8-4.8V11h2V4zM4 20h6v-2H6.4l4.8-4.8-1.4-1.4L5 16.6V13H4v7zm16 0h-6v-2h3.6l-4.8-4.8 1.4-1.4 4.8 4.8V13h2v7z'
+								},
+								click: function () {
+									dispatch(setYMin(undefined));
+									dispatch(setYMax(undefined));
+									dispatch(changeSliderRange(TimeInterval.unbounded()));
+								}
+							},
+							{
 								name: 'fullscreen',
 								title: translate('fullscreen') || 'Toggle Full Screen',
 								icon: {
@@ -477,6 +493,7 @@ export default function LineChartComponent() {
 					}}
 					onRelayout={handleRelayout}
 				/>
+				</div>
 			</div>
 		);
 	}
