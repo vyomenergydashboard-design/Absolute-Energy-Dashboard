@@ -86,6 +86,7 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 		if (meters.length === 0) meters = FALLBACK_METERS;
 
 		async function load() {
+			if (document.hidden) return; // Pause polling when tab is inactive / in background
 			try {
 				// Use the pre-computed 6 AM IST window (UTC ISO strings for the API).
 				// IMPORTANT: use .clone() before .utc() — moment mutates in place and we
@@ -117,15 +118,19 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 		}
 
 		load();
+		const interval = setInterval(load, 10000); // 10s auto-refresh
+		return () => clearInterval(interval);
 	}, [allMeters, settings.dashboardMeterIds, selectedDeviceId, settings.customDashboardDevices]);
 
 	// Trace generation effect - responds immediately to theme changes
 	React.useEffect(() => {
 		if (rawData.length === 0) return;
 
-		// Use the shared window boundaries (UTC ms) for client-side filtering
-		const windowStartMs = windowStart.valueOf();
-		const windowEndMs = windowEnd.valueOf();
+		// Use wall-clock time represented as UTC milliseconds for client-side filtering
+		const wallClockStartStr = windowStart.format('YYYY-MM-DDTHH:mm:ss');
+		const wallClockEndStr = windowEnd.format('YYYY-MM-DDTHH:mm:ss');
+		const wallClockStartMs = moment.utc(wallClockStartStr).valueOf();
+		const wallClockEndMs = moment.utc(wallClockEndStr).valueOf();
 
 		const traces: Partial<Plotly.PlotData>[] = rawData.map(({ meter, readings }, i) => {
 			const x: string[] = [];
@@ -135,11 +140,12 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 				const timestamp = r.e ?? r.end_timestamp ?? r.endTimestamp;
 				const reading = r.r ?? r.reading;
 				if (timestamp != null && reading != null) {
-					const tsMs = new Date(String(timestamp)).getTime();
+					// Parse timezone-agnostic string as UTC to keep wall-clock time exact
+					const tsMs = moment.utc(String(timestamp)).valueOf();
 					// Only include readings within the 6 AM IST daily window
-					if (!isNaN(tsMs) && tsMs >= windowStartMs && tsMs <= windowEndMs) {
-						// Format in IST (+5:30) so it aligns with the IST-based x-axis range
-						x.push(moment(tsMs).utcOffset(330).format('YYYY-MM-DD HH:mm:ss'));
+					if (!isNaN(tsMs) && tsMs >= wallClockStartMs && tsMs <= wallClockEndMs) {
+						// Format exactly as the wall-clock time string (timezone-agnostic)
+						x.push(moment.utc(tsMs).format('YYYY-MM-DD HH:mm:ss'));
 						y.push(Number(reading));
 					}
 				}
