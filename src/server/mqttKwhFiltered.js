@@ -316,7 +316,14 @@ async function startMqttClient() {
     .filter(f => f.length > 0);
 
   const meterMap = {};
-  const REFRESH_INTERVAL = parseInt(process.env.OED_MQTT_REFRESH_INTERVAL, 10) || 900000; // 15 minutes (default) - massive CPU saver on AWS!
+  let envInterval = parseInt(process.env.OED_MQTT_REFRESH_INTERVAL, 10);
+  if (isNaN(envInterval) || envInterval <= 0) {
+    envInterval = 900000; // 15 minutes default
+  } else if (envInterval < 1000) {
+    envInterval = envInterval * 1000; // Convert seconds to milliseconds
+  }
+  // Enforce a hard minimum floor of 5 minutes (300,000 ms) to protect server CPU
+  const REFRESH_INTERVAL = Math.max(300000, envInterval);
 
   currentClient.on('connect', () => {
     console.log('MQTT CONNECTED to', options.host);

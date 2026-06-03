@@ -238,7 +238,7 @@ export default function ReportsPage() {
 					const list = preprocessData(mData[String(meter.id)] || []);
 					if (list.length === 0) return { value: 0, start: 0, end: 0, raw: [] };
 					if (isPower) {
-						return { value: Math.max(...list.map((d: any) => d.reading)), start: 0, end: 0, raw: list };
+						return { value: list[list.length - 1].reading, start: list[0].reading, end: list[list.length - 1].reading, raw: list };
 					} else {
 						return {
 							value: list[list.length - 1].reading - list[0].reading,
