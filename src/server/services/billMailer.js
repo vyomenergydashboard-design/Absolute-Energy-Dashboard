@@ -92,6 +92,204 @@ function getTransporter() {
 	return _transporter;
 }
 
+const TOD_ZONES = [
+	{ name: 'Night', time: '22:00 - 06:00', rate: -1.5, badge: 'Off-Peak', badgeClass: 'b-offpeak' },
+	{ name: 'Morning', time: '06:00 - 09:00', rate: 0, badge: 'Normal', badgeClass: 'b-normal' },
+	{ name: 'Peak Early', time: '09:00 - 12:00', rate: 0.8, badge: 'Peak', badgeClass: 'b-peak' },
+	{ name: 'Evening', time: '12:00 - 18:00', rate: 0, badge: 'Normal', badgeClass: 'b-normal' },
+	{ name: 'Peak Late', time: '18:00 - 22:00', rate: 1.1, badge: 'Peak', badgeClass: 'b-peak' }
+];
+
+function getRateForTimestamp(timestamp, rateHistory) {
+	if (!rateHistory || rateHistory.length === 0) return null;
+	const sorted = [...rateHistory].sort((a, b) => new Date(b.effectiveDate).getTime() - new Date(a.effectiveDate).getTime());
+	for (const rate of sorted) {
+		const rateDate = new Date(`${rate.effectiveDate}T00:00:00Z`).getTime();
+		if (timestamp >= rateDate) {
+			return rate;
+		}
+	}
+	return sorted[sorted.length - 1];
+}
+
+function getActiveMs(t) {
+	const localMs = t + 5.5 * 3600 * 1000;
+	const days = Math.floor(localMs / 86400000);
+	const tod = localMs % 86400000;
+	const ACTIVE_PER_DAY = 16 * 3600 * 1000;
+
+	let activeMs = days * ACTIVE_PER_DAY;
+	if (tod < 6 * 3600 * 1000) {
+		// before 6 AM
+	} else if (tod <= 22 * 3600 * 1000) {
+		// between 6 AM and 10 PM
+		activeMs += tod - 6 * 3600 * 1000;
+	} else {
+		// after 10 PM
+		activeMs += ACTIVE_PER_DAY;
+	}
+	return activeMs;
+}
+
+function getInterpolatedReading(data, targetTs) {
+	if (!data || data.length === 0) return null;
+
+	let prev = null;
+	let next = null;
+
+	for (let i = 0; i < data.length; i++) {
+		const dp = data[i];
+		if (dp.startTimestamp === targetTs) {
+			return dp;
+		}
+		if (dp.startTimestamp < targetTs) {
+			if (!prev || dp.startTimestamp > prev.startTimestamp) {
+				prev = dp;
+			}
+		}
+		if (dp.startTimestamp > targetTs) {
+			if (!next || dp.startTimestamp < next.startTimestamp) {
+				next = dp;
+			}
+		}
+	}
+
+	// Case 1: Target is bracketed by two readings — interpolate only if gap is small.
+	// If gap > 3h the meter was offline across this boundary; fall through to proximity checks.
+	if (prev && next) {
+		const timeDiff = next.startTimestamp - prev.startTimestamp;
+		if (timeDiff <= 3 * 3600 * 1000) {
+			const valDiff = next.reading - prev.reading;
+			const activeTimeDiff = getActiveMs(next.startTimestamp) - getActiveMs(prev.startTimestamp);
+			let interpolatedValue;
+			if (activeTimeDiff > 0) {
+				interpolatedValue = prev.reading + valDiff * (getActiveMs(targetTs) - getActiveMs(prev.startTimestamp)) / activeTimeDiff;
+			} else {
+				interpolatedValue = prev.reading + valDiff * (targetTs - prev.startTimestamp) / timeDiff;
+			}
+			return {
+				reading: interpolatedValue,
+				startTimestamp: targetTs,
+				isInterpolated: true
+			};
+		}
+		// Gap is too large to interpolate — fall through to proximity-based fallback below.
+	}
+
+	// Case 2: Use the nearest future reading as a fallback if it is within 3 hours.
+	// Works whether or not a past reading exists (large-gap case falls through to here).
+	if (next && (next.startTimestamp - targetTs <= 3 * 3600 * 1000)) {
+		return {
+			reading: next.reading,
+			startTimestamp: targetTs
+		};
+	}
+
+	// Case 3: Use the nearest past reading as a fallback if it is within 3 hours.
+	// Works whether or not a future reading exists (large-gap case falls through to here).
+	if (prev && (targetTs - prev.startTimestamp <= 3 * 3600 * 1000)) {
+		return {
+			reading: prev.reading,
+			startTimestamp: targetTs
+		};
+	}
+
+	return null;
+}
+
+function calculateTOD(
+	meterData,
+	kvahDataRaw,
+	startDate,
+	endDate,
+	rateHistory,
+	useKvah
+) {
+	const bucketMap = {};
+	TOD_ZONES.forEach(z => (bucketMap[z.name] = { kwh: 0, kvah: 0, start: null, end: null, baseCharges: 0, todCharges: 0, totalCharges: 0 }));
+
+	const startTs = new Date(`${startDate}T00:00:00+05:30`).getTime();
+
+	const rateConfig = getRateForTimestamp(startTs, rateHistory);
+	const todRates = rateConfig?.todRates;
+	const energyRate = rateConfig ? rateConfig.energyRate : 7.76;
+
+	const startLocal = new Date(`${startDate}T00:00:00+05:30`);
+	const endLocal = new Date(`${endDate}T00:00:00+05:30`);
+	let currentDate = new Date(startLocal.getTime());
+
+	const formatter = new Intl.DateTimeFormat('en-US', {
+		timeZone: 'Asia/Kolkata',
+		year: 'numeric',
+		month: '2-digit',
+		day: '2-digit'
+	});
+
+	while (currentDate.getTime() <= endLocal.getTime()) {
+		const parts = formatter.formatToParts(currentDate);
+		const year = parts.find(p => p.type === 'year').value;
+		const month = parts.find(p => p.type === 'month').value;
+		const day = parts.find(p => p.type === 'day').value;
+
+		let prevDate = new Date(currentDate.getTime() - 24 * 3600 * 1000);
+		const pParts = formatter.formatToParts(prevDate);
+		const pYear = pParts.find(p => p.type === 'year').value;
+		const pMonth = pParts.find(p => p.type === 'month').value;
+		const pDay = pParts.find(p => p.type === 'day').value;
+
+		const t22_prev = new Date(`${pYear}-${pMonth}-${pDay}T22:00:00+05:30`).getTime();
+		const t06 = new Date(`${year}-${month}-${day}T06:00:00+05:30`).getTime();
+		const t09 = new Date(`${year}-${month}-${day}T09:00:00+05:30`).getTime();
+		const t12 = new Date(`${year}-${month}-${day}T12:00:00+05:30`).getTime();
+		const t18 = new Date(`${year}-${month}-${day}T18:00:00+05:30`).getTime();
+		const t22 = new Date(`${year}-${month}-${day}T22:00:00+05:30`).getTime();
+
+		const boundaries = [
+			{ bucket: 'Night', startTs: t22_prev, endTs: t06 },
+			{ bucket: 'Morning', startTs: t06, endTs: t09 },
+			{ bucket: 'Peak Early', startTs: t09, endTs: t12 },
+			{ bucket: 'Evening', startTs: t12, endTs: t18 },
+			{ bucket: 'Peak Late', startTs: t18, endTs: t22 }
+		];
+
+		boundaries.forEach(b => {
+			const startKwh = getInterpolatedReading(meterData, b.startTs);
+			const endKwh = getInterpolatedReading(meterData, b.endTs);
+			if (startKwh && endKwh && endKwh.reading >= startKwh.reading) {
+				bucketMap[b.bucket].kwh += endKwh.reading - startKwh.reading;
+			}
+
+			const startKvah = getInterpolatedReading(kvahDataRaw, b.startTs);
+			const endKvah = getInterpolatedReading(kvahDataRaw, b.endTs);
+			if (startKvah && endKvah && endKvah.reading >= startKvah.reading) {
+				bucketMap[b.bucket].kvah += endKvah.reading - startKvah.reading;
+			}
+		});
+
+		currentDate = new Date(currentDate.getTime() + 24 * 3600 * 1000);
+	}
+
+	TOD_ZONES.forEach(z => {
+		const data = bucketMap[z.name];
+
+		let dynamicTodRate = z.rate;
+		if (todRates) {
+			if (z.name === 'Night') dynamicTodRate = todRates.slot_2206;
+			if (z.name === 'Morning') dynamicTodRate = todRates.slot_0609;
+			if (z.name === 'Peak Early') dynamicTodRate = todRates.slot_0912;
+			if (z.name === 'Evening') dynamicTodRate = todRates.slot_1218;
+			if (z.name === 'Peak Late') dynamicTodRate = todRates.slot_1822;
+		}
+
+		const units = useKvah ? data.kvah : data.kwh;
+		data.baseCharges = units * energyRate;
+		data.todCharges = units * dynamicTodRate;
+		data.totalCharges = data.baseCharges + data.todCharges;
+	});
+
+	return { bucketMap };
+}
+
 async function sendMonthlyBill(reportId = null) {
 	const transporter = getTransporter();
 	if (!transporter) {
@@ -140,7 +338,7 @@ async function sendMonthlyBill(reportId = null) {
 			
 			// Simple HTML body for manual reports (just "find attached")
 			htmlBody = `
-				<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;box-shadow:0 4px 6px -1px rgba(0,0,0,0.1);">
+				<div style="font-family:Arial,sans-serif;max-width:640px;margin:auto;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;box-shadow:0 4px 6px -1px rgba(0,0,0,0.1);">
 					<div style="background:#0d2d5e;padding:24px;text-align:center;">
 						<h2 style="color:#ffffff;margin:0;">📁 Energy Report Attached</h2>
 					</div>
@@ -175,95 +373,213 @@ async function sendMonthlyBill(reportId = null) {
 			// Case 2: Automated Monthly Dispatch (calculated on the fly)
 			log.info('[BillMailer] Generating automated bill extracts...');
 			
-            let dateWhereClause = '';
-            let reportPeriodName = '';
+			let reportPeriodName = '';
+			const dateBounds = await db.one(`
+				SELECT 
+					TO_CHAR(
+						CASE 
+							WHEN $1 = 'last_30_days' THEN (current_date - interval '30 days')
+							WHEN $1 = 'last_7_days' THEN (current_date - interval '7 days')
+							WHEN $1 = 'yesterday' THEN (current_date - interval '1 day')
+							WHEN $1 = 'custom_range' AND $2 IS NOT NULL THEN ($2)::date
+							ELSE date_trunc('month', current_date - interval '1 month')::date
+						END, 'YYYY-MM-DD'
+					) as start_date,
+					TO_CHAR(
+						CASE 
+							WHEN $1 = 'last_30_days' THEN (current_date - interval '1 day')
+							WHEN $1 = 'last_7_days' THEN (current_date - interval '1 day')
+							WHEN $1 = 'yesterday' THEN (current_date - interval '1 day')
+							WHEN $1 = 'custom_range' AND $3 IS NOT NULL THEN ($3)::date
+							ELSE (date_trunc('month', current_date) - interval '1 day')::date
+						END, 'YYYY-MM-DD'
+					) as end_date
+			`, [
+				settings.reportDateRange,
+				settings.reportCustomStartDate || null,
+				settings.reportCustomEndDate || null
+			]);
+			const startDate = dateBounds.start_date;
+			const endDate = dateBounds.end_date;
 
-            switch(settings.reportDateRange) {
-                case 'last_30_days':
-                    dateWhereClause = "r.start_timestamp >= (current_date - interval '30 days') AND r.start_timestamp < current_date";
-                    reportPeriodName = 'Last 30 Days';
-                    break;
-                case 'last_7_days':
-                    dateWhereClause = "r.start_timestamp >= (current_date - interval '7 days') AND r.start_timestamp < current_date";
-                    reportPeriodName = 'Last 7 Days';
-                    break;
-                case 'yesterday':
-                    dateWhereClause = "r.start_timestamp >= (current_date - interval '1 day') AND r.start_timestamp < current_date";
-                    reportPeriodName = 'Yesterday';
-                    break;
-                case 'custom_range':
-                    if (settings.reportCustomStartDate && settings.reportCustomEndDate) {
-                        dateWhereClause = `r.start_timestamp >= '${settings.reportCustomStartDate}T00:00:00Z' AND r.start_timestamp <= '${settings.reportCustomEndDate}T23:59:59Z'`;
-                        reportPeriodName = `${settings.reportCustomStartDate} to ${settings.reportCustomEndDate}`;
-                        break;
-                    }
-                    // fallback to previous month if dates are missing
-                case 'previous_month':
-                default: {
-                    const lastMonth = new Date();
-                    lastMonth.setDate(0); // Go to last day of previous month
-                    reportPeriodName = lastMonth.toLocaleString('default', { month: 'long', year: 'numeric' });
-                    dateWhereClause = "r.start_timestamp >= date_trunc('month', current_date - interval '1 month') AND r.start_timestamp < date_trunc('month', current_date)";
-                    break;
-                }
-            }
+			if (settings.reportDateRange === 'last_30_days') {
+				reportPeriodName = 'Last 30 Days';
+			} else if (settings.reportDateRange === 'last_7_days') {
+				reportPeriodName = 'Last 7 Days';
+			} else if (settings.reportDateRange === 'yesterday') {
+				reportPeriodName = 'Yesterday';
+			} else if (settings.reportDateRange === 'custom_range' && settings.reportCustomStartDate && settings.reportCustomEndDate) {
+				reportPeriodName = `${settings.reportCustomStartDate} to ${settings.reportCustomEndDate}`;
+			} else {
+				const lastMonth = new Date();
+				lastMonth.setDate(0); // Go to last day of previous month
+				reportPeriodName = lastMonth.toLocaleString('default', { month: 'long', year: 'numeric' });
+			}
 
-			// We must find the difference between max and min reading for the target report meter (kVAh for accurate billing)
-            const reportMeterId = settings.reportMeterId || 16;
-            let kvahMeterId = reportMeterId;
-            
-            if (settings.reportKvahMeterId) {
-                kvahMeterId = settings.reportKvahMeterId;
-            } else {
-                const mainMeter = await db.oneOrNone('SELECT identifier FROM meters WHERE id = $1', [reportMeterId]);
-                if (mainMeter && mainMeter.identifier) {
-                    const basePathMatch = mainMeter.identifier.match(/^(.*\/)/);
-                    const basePath = basePathMatch ? basePathMatch[1] : mainMeter.identifier.replace(/kwh.*$/i, '');
-                    const kvahRow = await db.oneOrNone(`
-                        SELECT id FROM meters 
-                        WHERE identifier ILIKE $1 
-                        AND id != $2 
-                        AND identifier ILIKE '%kvah%' 
-                        LIMIT 1
-                    `, [basePath + '%', reportMeterId]);
-                    if (kvahRow) kvahMeterId = kvahRow.id;
-                }
-            }
+			const reportMeterId = settings.reportMeterId || 16;
+			let kvahMeterId = reportMeterId;
+			let kwMeterId = settings.reportKwMeterId || null;
+			let kvaMeterId = settings.reportKvaMeterId || null;
 
-			const stats = await db.oneOrNone(`
-				SELECT COALESCE(SUM(diff), 0) as total_units FROM (
-					SELECT 
-						MAX(r.reading) - MIN(r.reading) as diff
-					FROM readings r 
-					WHERE ${dateWhereClause}
-					  AND r.meter_id = $1
-				) sub
-			`, [kvahMeterId]);
+			const mainMeter = await db.oneOrNone('SELECT identifier FROM meters WHERE id = $1', [reportMeterId]);
+			if (mainMeter && mainMeter.identifier) {
+				const basePathMatch = mainMeter.identifier.match(/^(.*\/)/);
+				const basePath = basePathMatch ? basePathMatch[1] : mainMeter.identifier.replace(/kwh.*$/i, '');
 
-			const totalUnits = stats?.total_units || 0;
-            
-            // Replicate the perfect calculations from ReportsPage.tsx
-            const rateHistory = settings.rateHistory || [];
-            const rateConfig = rateHistory.length > 0 ? rateHistory[0] : null; // Use latest rate
-            
-            const energyRate = rateConfig ? (rateConfig.energyRate || 7.76) : 7.76;
-            const wheelingRate = rateConfig ? (rateConfig.wheelingRate || 1.39) : 1.39;
-            const facRate = rateConfig ? (rateConfig.facRate || 0.30) : 0.30;
-            const electricityDutyPct = rateConfig ? (rateConfig.electricityDuty || 7.5) : 7.5;
-            const taxOnSaleRate = rateConfig ? (rateConfig.taxOnSale || 0.29) : 0.29;
-            const demandChargeRate = rateConfig ? (rateConfig.demandChargeRate || 400) : 400;
-            const billedDemand = rateConfig ? (rateConfig.billedDemand ?? 8) : 8;
+				if (settings.reportKvahMeterId) {
+					kvahMeterId = settings.reportKvahMeterId;
+				} else {
+					const kvahRow = await db.oneOrNone(`
+						SELECT id FROM meters 
+						WHERE identifier ILIKE $1 
+						AND id != $2 
+						AND identifier ILIKE '%kvah%' 
+						LIMIT 1
+					`, [basePath + '%', reportMeterId]);
+					if (kvahRow) kvahMeterId = kvahRow.id;
+				}
 
-            const baseEnergyCharge = totalUnits * energyRate;
-            const wheelingCharge = totalUnits * wheelingRate;
-            const facCharge = totalUnits * facRate;
-            const demandCharge = billedDemand * demandChargeRate;
-            
-            const totalEnergyCharges = baseEnergyCharge + wheelingCharge + facCharge + demandCharge;
-            const duty = totalEnergyCharges * (electricityDutyPct / 100);
-            const tax = totalUnits * taxOnSaleRate;
-            
-            const grandTotal = totalEnergyCharges + duty + tax;
+				if (!kwMeterId) {
+					const kwRow = await db.oneOrNone(`
+						SELECT id FROM meters 
+						WHERE identifier ILIKE $1 
+						AND id != $2 
+						AND (identifier ILIKE '%md_kw%' OR identifier ILIKE '%kw_md%' OR identifier ILIKE '%kw%')
+						LIMIT 1
+					`, [basePath + '%', reportMeterId]);
+					if (kwRow) kwMeterId = kwRow.id;
+				}
+
+				if (!kvaMeterId) {
+					const kvaRow = await db.oneOrNone(`
+						SELECT id FROM meters 
+						WHERE identifier ILIKE $1 
+						AND id != $2 
+						AND (identifier ILIKE '%md_kva%' OR identifier ILIKE '%kva_md%' OR identifier ILIKE '%kva%')
+						LIMIT 1
+					`, [basePath + '%', reportMeterId]);
+					if (kvaRow) kvaMeterId = kvaRow.id;
+				}
+			}
+
+			// Query raw database records for the target window
+			// Fetch from 1 day before to safely grab prev22:00 interpolations for the very first day
+			const startTs = new Date(`${startDate}T00:00:00+05:30`).getTime();
+			const queryFrom = new Date(startTs - 24 * 3600 * 1000).toISOString();
+			const queryTo = new Date(`${endDate}T23:59:59.999+05:30`).toISOString();
+
+			const kwhRaw = await db.any(`
+				SELECT start_timestamp, reading 
+				FROM readings 
+				WHERE meter_id = $1 
+				  AND start_timestamp >= $2
+				  AND start_timestamp <= $3
+				ORDER BY start_timestamp ASC
+			`, [reportMeterId, queryFrom, queryTo]);
+
+			const kvahRaw = await db.any(`
+				SELECT start_timestamp, reading 
+				FROM readings 
+				WHERE meter_id = $1 
+				  AND start_timestamp >= $2
+				  AND start_timestamp <= $3
+				ORDER BY start_timestamp ASC
+			`, [kvahMeterId, queryFrom, queryTo]);
+
+			// Preprocess readings exactly like ReportsPage.tsx
+			const makeClean = (dRaw) => dRaw
+				.filter(dp => Number(dp.reading) > 0)
+				.map(dp => ({
+					reading: Number(dp.reading),
+					startTimestamp: dp.start_timestamp.valueOf()
+				}));
+
+			const cleanTodMeterData = makeClean(kwhRaw);
+			const cleanTodKvahData = makeClean(kvahRaw);
+
+			const rangeStartTs = new Date(`${startDate}T00:00:00+05:30`).getTime();
+			const rangeEndTs = new Date(`${endDate}T23:59:59.999+05:30`).getTime();
+
+			const startKwhReading = getInterpolatedReading(cleanTodMeterData, rangeStartTs)?.reading || 0;
+			const endKwhReading = getInterpolatedReading(cleanTodMeterData, rangeEndTs)?.reading || 0;
+			const fetchedKwh = startKwhReading && endKwhReading ? (endKwhReading - startKwhReading) : 0;
+
+			const startKvahReading = getInterpolatedReading(cleanTodKvahData, rangeStartTs)?.reading || 0;
+			const endKvahReading = getInterpolatedReading(cleanTodKvahData, rangeEndTs)?.reading || 0;
+			const fetchedKvah = startKvahReading && endKvahReading ? (endKvahReading - startKvahReading) : 0;
+
+			const useKvah = fetchedKvah > 0;
+
+			const { bucketMap } = calculateTOD(
+				cleanTodMeterData,
+				cleanTodKvahData,
+				startDate,
+				endDate,
+				settings.rateHistory || [],
+				useKvah
+			);
+
+			let totalUnits = 0;
+			let netTOD = 0;
+
+			TOD_ZONES.forEach(z => {
+				const data = bucketMap[z.name];
+				const consumption = useKvah ? data.kvah : data.kwh;
+				totalUnits += consumption;
+				netTOD += data.todCharges;
+			});
+
+			const billingUnits = useKvah ? fetchedKvah : totalUnits;
+
+			// Fetch MD reading
+			let actualDemand = 12; // default fallback
+			if (kvaMeterId) {
+				const kvaRow = await db.oneOrNone(`
+					SELECT reading 
+					FROM readings 
+					WHERE meter_id = $1 
+					  AND start_timestamp >= $2
+					  AND start_timestamp <= $3
+					  AND reading > 0
+					ORDER BY start_timestamp DESC 
+					LIMIT 1
+				`, [kvaMeterId, queryFrom, queryTo]);
+				if (kvaRow) actualDemand = Number(kvaRow.reading);
+			}
+
+			// Rates configuration
+			const rateHistory = settings.rateHistory || [];
+			const rateConfig = rateHistory.length > 0 ? rateHistory[0] : null; // Use latest rate
+
+			const energyRate = rateConfig ? (rateConfig.energyRate || 7.76) : 7.76;
+			const wheelingRate = rateConfig ? (rateConfig.wheelingRate || 1.39) : 1.39;
+			const facRate = rateConfig ? (rateConfig.facRate || 0.30) : 0.30;
+			const electricityDutyPct = rateConfig ? (rateConfig.electricityDuty || 7.5) : 7.5;
+			const taxOnSaleRate = rateConfig ? (rateConfig.taxOnSale || 0.29) : 0.29;
+			const demandChargeRate = rateConfig ? (rateConfig.demandChargeRate || 400) : 400;
+			const billedDemand = rateConfig ? (rateConfig.billedDemand ?? 8) : 8;
+			const currentContractDemand = rateConfig ? (rateConfig.contractDemand || 100) : 100;
+
+			const industrialCharges = billingUnits * energyRate;
+			const totalWheeling = billingUnits * wheelingRate;
+			const totalFAC = billingUnits * facRate;
+
+			const primaryDemandCharge = billedDemand * demandChargeRate;
+			const taxableExcessDemand = actualDemand > currentContractDemand ? (actualDemand - currentContractDemand) * demandChargeRate : 0;
+			const totalTaxableDemand = primaryDemandCharge + taxableExcessDemand;
+
+			const edBase = industrialCharges + totalWheeling + totalFAC + netTOD + totalTaxableDemand;
+			const totalElectricityDuty = edBase * (electricityDutyPct / 100);
+
+			const totalTaxOnSale = billingUnits * taxOnSaleRate;
+			const powerFactorPenalty = 0;
+			const excessDemandPenaltyPart = actualDemand > currentContractDemand ? (actualDemand - currentContractDemand) * (demandChargeRate * 0.5) : 0;
+			const excessDemandCharges = taxableExcessDemand + excessDemandPenaltyPart;
+
+			const rawGrandTotal = edBase + totalElectricityDuty + totalTaxOnSale + powerFactorPenalty + excessDemandPenaltyPart;
+			const grandTotal = Math.round(rawGrandTotal);
+
+			log.info(`[BillMailer] Calculated TOD automated bill for ${reportPeriodName}: billingUnits=${billingUnits.toFixed(2)}, netTOD=${netTOD.toFixed(2)}, duty=${totalElectricityDuty.toFixed(2)}, grandTotal=${grandTotal}`);
 
 			subject = `Energy Summary - ${reportPeriodName}`;
 			htmlBody = `
@@ -274,13 +590,15 @@ async function sendMonthlyBill(reportId = null) {
 					</div>
 					<div style="padding:28px 32px;background:#f8fafc;">
 						<table style="width:100%;border-collapse:collapse;font-size:14px;background:#fff;border-radius:8px;overflow:hidden;border:1px solid #e5e7eb;">
-							<tr><td style="padding:12px;border-bottom:1px solid #eee;color:#475569;">Total Consumption (kVAh)</td><td style="padding:12px;text-align:right;border-bottom:1px solid #eee;font-weight:600;">${totalUnits.toLocaleString('en-IN', {maximumFractionDigits: 2})}</td></tr>
-							<tr><td style="padding:12px;border-bottom:1px solid #eee;color:#475569;">Base Energy Charge</td><td style="padding:12px;text-align:right;border-bottom:1px solid #eee;">₹${baseEnergyCharge.toLocaleString('en-IN', {maximumFractionDigits: 2})}</td></tr>
-							<tr><td style="padding:12px;border-bottom:1px solid #eee;color:#475569;">Wheeling Charge</td><td style="padding:12px;text-align:right;border-bottom:1px solid #eee;">₹${wheelingCharge.toLocaleString('en-IN', {maximumFractionDigits: 2})}</td></tr>
-							<tr><td style="padding:12px;border-bottom:1px solid #eee;color:#475569;">FAC Charge</td><td style="padding:12px;text-align:right;border-bottom:1px solid #eee;">₹${facCharge.toLocaleString('en-IN', {maximumFractionDigits: 2})}</td></tr>
-							<tr><td style="padding:12px;border-bottom:1px solid #eee;color:#475569;">Demand Charges (kVA)</td><td style="padding:12px;text-align:right;border-bottom:1px solid #eee;">₹${demandCharge.toLocaleString('en-IN', {maximumFractionDigits: 2})}</td></tr>
-							<tr><td style="padding:12px;border-bottom:1px solid #eee;color:#475569;">Electricity Duty (${electricityDutyPct}%)</td><td style="padding:12px;text-align:right;border-bottom:1px solid #eee;">₹${duty.toLocaleString('en-IN', {maximumFractionDigits: 2})}</td></tr>
-							<tr><td style="padding:12px;border-bottom:1px solid #eee;color:#475569;">Tax on Sale</td><td style="padding:12px;text-align:right;border-bottom:1px solid #eee;">₹${tax.toLocaleString('en-IN', {maximumFractionDigits: 2})}</td></tr>
+							<tr><td style="padding:12px;border-bottom:1px solid #eee;color:#475569;">Total Consumption (${useKvah ? 'kVAh' : 'kWh'})</td><td style="padding:12px;text-align:right;border-bottom:1px solid #eee;font-weight:600;">${billingUnits.toLocaleString('en-IN', {maximumFractionDigits: 2})}</td></tr>
+							<tr><td style="padding:12px;border-bottom:1px solid #eee;color:#475569;">Base Energy Charge</td><td style="padding:12px;text-align:right;border-bottom:1px solid #eee;">₹${industrialCharges.toLocaleString('en-IN', {maximumFractionDigits: 2})}</td></tr>
+							<tr><td style="padding:12px;border-bottom:1px solid #eee;color:#475569;">Wheeling Charge</td><td style="padding:12px;text-align:right;border-bottom:1px solid #eee;">₹${totalWheeling.toLocaleString('en-IN', {maximumFractionDigits: 2})}</td></tr>
+							<tr><td style="padding:12px;border-bottom:1px solid #eee;color:#475569;">FAC Charge</td><td style="padding:12px;text-align:right;border-bottom:1px solid #eee;">₹${totalFAC.toLocaleString('en-IN', {maximumFractionDigits: 2})}</td></tr>
+							<tr><td style="padding:12px;border-bottom:1px solid #eee;color:#475569;">TOD Tariff Adjustment</td><td style="padding:12px;text-align:right;border-bottom:1px solid #eee;">₹${netTOD.toLocaleString('en-IN', {maximumFractionDigits: 2})}</td></tr>
+							<tr><td style="padding:12px;border-bottom:1px solid #eee;color:#475569;">Demand Charges (kVA)</td><td style="padding:12px;text-align:right;border-bottom:1px solid #eee;">₹${primaryDemandCharge.toLocaleString('en-IN', {maximumFractionDigits: 2})}</td></tr>
+							${excessDemandCharges > 0 ? `<tr><td style="padding:12px;border-bottom:1px solid #eee;color:#475569;">Charges For Excess Demand</td><td style="padding:12px;text-align:right;border-bottom:1px solid #eee;">₹${excessDemandCharges.toLocaleString('en-IN', {maximumFractionDigits: 2})}</td></tr>` : ''}
+							<tr><td style="padding:12px;border-bottom:1px solid #eee;color:#475569;">Electricity Duty (${electricityDutyPct}%)</td><td style="padding:12px;text-align:right;border-bottom:1px solid #eee;">₹${totalElectricityDuty.toLocaleString('en-IN', {maximumFractionDigits: 2})}</td></tr>
+							<tr><td style="padding:12px;border-bottom:1px solid #eee;color:#475569;">Tax on Sale</td><td style="padding:12px;text-align:right;border-bottom:1px solid #eee;">₹${totalTaxOnSale.toLocaleString('en-IN', {maximumFractionDigits: 2})}</td></tr>
 							<tr style="background:#1e293b;"><td style="padding:16px;color:#fff;font-weight:bold;font-size:16px;">Total Billed Amount</td><td style="padding:16px;color:#10b981;text-align:right;font-weight:bold;font-size:18px;">₹${grandTotal.toLocaleString('en-IN', {maximumFractionDigits: 2})}</td></tr>
 						</table>
 					</div>

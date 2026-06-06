@@ -1323,7 +1323,7 @@ function DashboardSettingsSection() {
 					const prev = (settings.rateHistory && settings.rateHistory.length > 0) ? settings.rateHistory[settings.rateHistory.length - 1] : {
 						effectiveDate: new Date().toISOString().split('T')[0],
 						energyRate: 7.76, demandChargeRate: 400, wheelingRate: 1.39, facRate: 0.30, electricityDuty: 7.5, taxOnSale: 0.29, contractDemand: 100, tariffCategory: 'Industrial (LT-V B II)', billedDemand: 8,
-						todRates: { slot_2206: 0, slot_0609: 0, slot_0912: -1.94, slot_1218: 0, slot_1822: -1.94 }
+						todRates: { slot_2206: -1.50, slot_0609: 0, slot_0912: 0.80, slot_1218: 0, slot_1822: 1.10 }
 					};
 					updateSettings({
 						rateHistory: [...(settings.rateHistory || []), {

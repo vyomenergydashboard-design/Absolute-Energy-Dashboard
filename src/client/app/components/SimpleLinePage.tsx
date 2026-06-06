@@ -136,6 +136,7 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 			const x: string[] = [];
 			const y: number[] = [];
 
+			let prevTsMs: number | null = null;
 			readings.forEach((r: any) => {
 				const timestamp = r.e ?? r.end_timestamp ?? r.endTimestamp;
 				const reading = r.r ?? r.reading;
@@ -144,9 +145,16 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 					const tsMs = moment.utc(String(timestamp)).valueOf();
 					// Only include readings within the 6 AM IST daily window
 					if (!isNaN(tsMs) && tsMs >= wallClockStartMs && tsMs <= wallClockEndMs) {
+						if (prevTsMs !== null && (tsMs - prevTsMs) > 15 * 60 * 1000) {
+							// Insert null point to break the line in Plotly
+							const breakTimeMs = prevTsMs + 1000;
+							x.push(moment.utc(breakTimeMs).format('YYYY-MM-DD HH:mm:ss'));
+							y.push(null as any);
+						}
 						// Format exactly as the wall-clock time string (timezone-agnostic)
 						x.push(moment.utc(tsMs).format('YYYY-MM-DD HH:mm:ss'));
 						y.push(Number(reading));
+						prevTsMs = tsMs;
 					}
 				}
 			});
@@ -155,7 +163,7 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 				x, y,
 				type: 'scatter',
 				mode: 'lines',
-				connectgaps: true,
+				connectgaps: false,
 				line: { shape: 'spline', smoothing: 1, width: 2, color: chartColors[i % chartColors.length] },
 				fill: 'tozeroy',
 				fillcolor: chartColors[i % chartColors.length] + '1A',

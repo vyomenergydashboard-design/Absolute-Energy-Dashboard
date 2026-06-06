@@ -113,11 +113,11 @@ const defaultSettings: DashboardSettings = {
 		tariffCategory: 'Industrial (LT-V B II)',
 		billedDemand: 8,
 		todRates: {
-			slot_2206: 0.00,
+			slot_2206: -1.50,
 			slot_0609: 0.00,
-			slot_0912: -1.94,
+			slot_0912: 0.80,
 			slot_1218: 0.00,
-			slot_1822: -1.94
+			slot_1822: 1.10
 		}
 	}],
 	customDashboardDevices: [],

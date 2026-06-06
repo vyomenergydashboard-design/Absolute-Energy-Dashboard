@@ -254,6 +254,78 @@ router.get('/stats', async (req, res) => {
                 : (finalMonthlyConsumption / energyBudgetKwh) * 100))
             : 0;
         
+        // --- Sparkline History ---
+        const getHistory = async (filter, limit = 15, isCumulative = false) => {
+            if (!filter || filter === 'AND 1=0') return Array(limit).fill(0);
+            try {
+                const rows = await db.any(`
+                    SELECT r.start_timestamp, SUM(r.reading) as val
+                    FROM readings r
+                    JOIN meters m ON r.meter_id = m.id
+                    WHERE 1=1 ${filter} ${sourceFilter}
+                    GROUP BY r.start_timestamp
+                    ORDER BY r.start_timestamp DESC
+                    LIMIT $1
+                `, [isCumulative ? limit + 1 : limit]);
+                
+                const sorted = rows.reverse();
+                if (isCumulative) {
+                    const deltas = [];
+                    for (let i = 1; i < sorted.length; i++) {
+                        deltas.push(Math.max(0, parseFloat(sorted[i].val) - parseFloat(sorted[i - 1].val)));
+                    }
+                    while (deltas.length < limit) deltas.unshift(0);
+                    return deltas;
+                } else {
+                    const vals = sorted.map(r => parseFloat(r.val) || 0);
+                    while (vals.length < limit) vals.unshift(0);
+                    return vals;
+                }
+            } catch (e) {
+                console.error("History query error:", e);
+                return Array(limit).fill(0);
+            }
+        };
+
+        const kwhHistory = await getHistory(meterFilter, 15, true);
+        const kvahHistory = await getHistory(kvahMeterFilter, 15, true);
+
+        let demandHistory = Array(15).fill(0);
+        if (req.query.demandMeters) {
+            try {
+                const histRows = await db.any(`
+                    WITH intervals AS (
+                        SELECT
+                            r.meter_id,
+                            r.start_timestamp,
+                            CASE
+                                WHEN u.name ILIKE '%kwh%' THEN
+                                    (r.reading - LAG(r.reading) OVER (PARTITION BY r.meter_id ORDER BY r.start_timestamp)) /
+                                    NULLIF(EXTRACT(EPOCH FROM (r.start_timestamp - LAG(r.start_timestamp) OVER (PARTITION BY r.meter_id ORDER BY r.start_timestamp))) / 3600.0, 0)
+                                ELSE
+                                    r.reading
+                            END as demand
+                        FROM readings r
+                        JOIN meters m ON r.meter_id = m.id
+                        JOIN units u ON m.unit_id = u.id
+                        WHERE (u.name ILIKE '%kwh%' OR u.name ILIKE '%kw%') ${demandMeterFilter} ${sourceFilter}
+                          AND r.start_timestamp > NOW() - INTERVAL '24 hours'
+                          AND r.start_timestamp IS NOT NULL
+                    )
+                    SELECT start_timestamp, SUM(demand) as val
+                    FROM intervals
+                    GROUP BY start_timestamp
+                    ORDER BY start_timestamp DESC
+                    LIMIT 15;
+                `);
+                const sortedDemand = histRows.reverse();
+                demandHistory = sortedDemand.map(r => parseFloat(r.val) || 0);
+                while (demandHistory.length < 15) demandHistory.unshift(0);
+            } catch (e) {
+                console.error("Demand history error:", e);
+            }
+        }
+
         res.json({
             totalKwh: totalKwh.toFixed(2),
             totalKvah: totalKvah.toFixed(2),
@@ -266,7 +338,10 @@ router.get('/stats', async (req, res) => {
             latestTs: demandRow ? demandRow.latest_ts : null,
             monthlyConsumption: finalMonthlyConsumption.toFixed(2),
             energyBudgetKwh: energyBudgetKwh,
-            energyRate: energyRate
+            energyRate: energyRate,
+            kwhHistory,
+            kvahHistory,
+            demandHistory
         });
     } catch (e) {
         console.error("Dashboard stats error: ", e);

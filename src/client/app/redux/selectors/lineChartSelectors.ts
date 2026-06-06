@@ -71,12 +71,29 @@ export const selectPlotlyMeterData = selectFromLineReadingsResult(
 				const hoverText: string[] = [];
 
 				// The scaling is the factor to change the reading by. It divides by the area while will be 1 if no scaling by area.
-				readings.forEach(reading => {
+				readings.forEach((reading, index) => {
 					// Use local moment so the browser applies its timezone (e.g. +0530 for IST)
 					// to display the correct local time on the graph axis.
 					const st = moment(reading.startTimestamp);
 					// Time reading is in the middle of the start and end timestamp
 					const timeReading = st.add(moment(reading.endTimestamp).diff(st) / 2);
+
+					if (index > 0) {
+						const prevReading = readings[index - 1];
+						const gap = moment(reading.startTimestamp).diff(moment(prevReading.endTimestamp));
+						if (gap > 15 * 60 * 1000) {
+							// Insert null point to break the line in Plotly
+							const breakTime = moment(prevReading.endTimestamp).add(1, 'second');
+							xData.push(breakTime.format('YYYY-MM-DD HH:mm:ss'));
+							yData.push(null as any);
+							if (showMinMax && prevReading.max != null) {
+								yMinData.push(null as any);
+								yMaxData.push(null as any);
+							}
+							hoverText.push('');
+						}
+					}
+
 					xData.push(timeReading.format('YYYY-MM-DD HH:mm:ss'));
 					const readingValue = reading.reading * scaling;
 					yData.push(readingValue);
@@ -104,8 +121,8 @@ export const selectPlotlyMeterData = selectFromLineReadingsResult(
 					error_y: showMinMax && yMaxData.length > 0 ? {
 						type: 'data',
 						symmetric: false,
-						array: yMaxData.map((maxValue, index) => (maxValue - yData[index])),
-						arrayminus: yData.map((value, index) => (value - yMinData[index]))
+						array: yMaxData.map((maxValue, index) => (yData[index] === null || maxValue === null ? null : maxValue - yData[index])),
+						arrayminus: yData.map((value, index) => (yData[index] === null || value === null ? null : value - yMinData[index]))
 					} : undefined,
 					text: hoverText,
 					hoverinfo: 'text',
@@ -167,4 +184,3 @@ export const selectPlotlyGroupData = selectFromLineReadingsResult(
 			});
 		return plotlyData;
 	});
-

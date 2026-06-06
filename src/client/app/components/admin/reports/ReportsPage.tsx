@@ -15,7 +15,7 @@ const GRAPHIC_UNIT_ID = 6; // kWh
 const TOD_ZONES = [
 	{ name: 'Night', time: '22:00 - 06:00', rate: -1.5, badge: 'Off-Peak', badgeClass: 'b-offpeak' },
 	{ name: 'Morning', time: '06:00 - 09:00', rate: 0, badge: 'Normal', badgeClass: 'b-normal' },
-	{ name: 'Peak Early', time: '09:00 - 12:00', rate: 0.8, badge: 'Normal', badgeClass: 'b-normal' },
+	{ name: 'Peak Early', time: '09:00 - 12:00', rate: 0.8, badge: 'Peak', badgeClass: 'b-peak' },
 	{ name: 'Evening', time: '12:00 - 18:00', rate: 0, badge: 'Normal', badgeClass: 'b-normal' },
 	{ name: 'Peak Late', time: '18:00 - 22:00', rate: 1.1, badge: 'Peak', badgeClass: 'b-peak' }
 ];
@@ -44,20 +44,89 @@ function getRateForTimestamp(timestamp: number, rateHistory: any[]) {
 	return sorted[sorted.length - 1];
 }
 
-function getClosestReading(data: any[], targetTs: number) {
+function getActiveMs(t: number): number {
+	const localMs = t + 5.5 * 3600 * 1000;
+	const days = Math.floor(localMs / 86400000);
+	const tod = localMs % 86400000;
+	const ACTIVE_PER_DAY = 16 * 3600 * 1000;
+
+	let activeMs = days * ACTIVE_PER_DAY;
+	if (tod < 6 * 3600 * 1000) {
+		// before 6 AM
+	} else if (tod <= 22 * 3600 * 1000) {
+		// between 6 AM and 10 PM
+		activeMs += tod - 6 * 3600 * 1000;
+	} else {
+		// after 10 PM
+		activeMs += ACTIVE_PER_DAY;
+	}
+	return activeMs;
+}
+
+function getInterpolatedReading(data: any[], targetTs: number) {
 	if (!data || data.length === 0) return null;
-	let closest = data[0];
-	let minDiff = Math.abs(data[0].startTimestamp - targetTs);
-	for (let i = 1; i < data.length; i++) {
-		const diff = Math.abs(data[i].startTimestamp - targetTs);
-		if (diff < minDiff) {
-			minDiff = diff;
-			closest = data[i];
+
+	let prev: any = null;
+	let next: any = null;
+
+	for (let i = 0; i < data.length; i++) {
+		const dp = data[i];
+		if (dp.startTimestamp === targetTs) {
+			return dp;
+		}
+		if (dp.startTimestamp < targetTs) {
+			if (!prev || dp.startTimestamp > prev.startTimestamp) {
+				prev = dp;
+			}
+		}
+		if (dp.startTimestamp > targetTs) {
+			if (!next || dp.startTimestamp < next.startTimestamp) {
+				next = dp;
+			}
 		}
 	}
-	// Allow up to 4 hours gap in case of missing data
-	if (minDiff > 4 * 3600 * 1000) return null;
-	return closest;
+
+	// Case 1: Target is bracketed by two readings — interpolate only if gap is small.
+	// If gap > 3h the meter was offline across this boundary; fall through to proximity checks.
+	if (prev && next) {
+		const timeDiff = next.startTimestamp - prev.startTimestamp;
+		if (timeDiff <= 3 * 3600 * 1000) {
+			const valDiff = next.reading - prev.reading;
+			const activeTimeDiff = getActiveMs(next.startTimestamp) - getActiveMs(prev.startTimestamp);
+			let interpolatedValue: number;
+			if (activeTimeDiff > 0) {
+				interpolatedValue = prev.reading + valDiff * (getActiveMs(targetTs) - getActiveMs(prev.startTimestamp)) / activeTimeDiff;
+			} else {
+				interpolatedValue = prev.reading + valDiff * (targetTs - prev.startTimestamp) / timeDiff;
+			}
+			return {
+				reading: interpolatedValue,
+				startTimestamp: targetTs,
+				isInterpolated: true
+			};
+		}
+		// Gap is too large to interpolate — fall through to proximity-based fallback below.
+	}
+
+	// Case 2: Use the nearest future reading as a fallback if it is within 3 hours.
+	// Works whether or not a past reading exists (large-gap case falls through to here).
+	if (next && (next.startTimestamp - targetTs <= 3 * 3600 * 1000)) {
+		return {
+			reading: next.reading,
+			startTimestamp: targetTs
+		};
+	}
+
+	// Case 3: Use the nearest past reading as a fallback if it is within 3 hours.
+	// Works whether or not a future reading exists (large-gap case falls through to here).
+	if (prev && (targetTs - prev.startTimestamp <= 3 * 3600 * 1000)) {
+		return {
+			reading: prev.reading,
+			startTimestamp: targetTs
+		};
+	}
+
+	return null;
 }
 
 function calculateTOD(
@@ -65,7 +134,8 @@ function calculateTOD(
 	kvahDataRaw: any[],
 	startDate: string,
 	endDate: string,
-	rateHistory: any[]
+	rateHistory: any[],
+	useKvah: boolean
 ) {
 	const bucketMap: Record<string, { kwh: number, kvah: number, start: number | null, end: number | null, baseCharges: number, todCharges: number, totalCharges: number }> = {};
 	TOD_ZONES.forEach(z => (bucketMap[z.name] = { kwh: 0, kvah: 0, start: null, end: null, baseCharges: 0, todCharges: 0, totalCharges: 0 }));
@@ -88,15 +158,24 @@ function calculateTOD(
 	const endLocal = new Date(`${endDate}T00:00:00+05:30`);
 	let currentDate = new Date(startLocal.getTime());
 
+	const formatter = new Intl.DateTimeFormat('en-US', {
+		timeZone: 'Asia/Kolkata',
+		year: 'numeric',
+		month: '2-digit',
+		day: '2-digit'
+	});
+
 	while (currentDate.getTime() <= endLocal.getTime()) {
-		const year = currentDate.getFullYear();
-		const month = String(currentDate.getMonth() + 1).padStart(2, '0');
-		const day = String(currentDate.getDate()).padStart(2, '0');
+		const parts = formatter.formatToParts(currentDate);
+		const year = parts.find(p => p.type === 'year')!.value;
+		const month = parts.find(p => p.type === 'month')!.value;
+		const day = parts.find(p => p.type === 'day')!.value;
 
 		let prevDate = new Date(currentDate.getTime() - 24 * 3600 * 1000);
-		const pYear = prevDate.getFullYear();
-		const pMonth = String(prevDate.getMonth() + 1).padStart(2, '0');
-		const pDay = String(prevDate.getDate()).padStart(2, '0');
+		const pParts = formatter.formatToParts(prevDate);
+		const pYear = pParts.find(p => p.type === 'year')!.value;
+		const pMonth = pParts.find(p => p.type === 'month')!.value;
+		const pDay = pParts.find(p => p.type === 'day')!.value;
 
 		const t22_prev = new Date(`${pYear}-${pMonth}-${pDay}T22:00:00+05:30`).getTime();
 		const t06 = new Date(`${year}-${month}-${day}T06:00:00+05:30`).getTime();
@@ -117,16 +196,16 @@ function calculateTOD(
 		let dailyKvahSum = 0;
 
 		boundaries.forEach(b => {
-			const startKwh = getClosestReading(meterData, b.startTs);
-			const endKwh = getClosestReading(meterData, b.endTs);
+			const startKwh = getInterpolatedReading(meterData, b.startTs);
+			const endKwh = getInterpolatedReading(meterData, b.endTs);
 			let diffKwh = 0;
 			if (startKwh && endKwh && endKwh.reading >= startKwh.reading) {
 				diffKwh = endKwh.reading - startKwh.reading;
 				bucketMap[b.bucket].kwh += diffKwh;
 			}
 
-			const startKvah = getClosestReading(kvahDataRaw, b.startTs);
-			const endKvah = getClosestReading(kvahDataRaw, b.endTs);
+			const startKvah = getInterpolatedReading(kvahDataRaw, b.startTs);
+			const endKvah = getInterpolatedReading(kvahDataRaw, b.endTs);
 			let diffKvah = 0;
 			if (startKvah && endKvah && endKvah.reading >= startKvah.reading) {
 				diffKvah = endKvah.reading - startKvah.reading;
@@ -153,8 +232,9 @@ function calculateTOD(
 			if (z.name === 'Peak Late') dynamicTodRate = todRates.slot_1822;
 		}
 
-		data.baseCharges = data.kwh * energyRate;
-		data.todCharges = data.kwh * dynamicTodRate;
+		const units = useKvah ? data.kvah : data.kwh;
+		data.baseCharges = units * energyRate;
+		data.todCharges = units * dynamicTodRate;
 		data.totalCharges = data.baseCharges + data.todCharges;
 
 		totalUnits += data.kwh;
@@ -232,7 +312,7 @@ export default function ReportsPage() {
 			const fetchMetric = async (meter: any, isPower: boolean) => {
 				if (!meter) return { value: 0, start: 0, end: 0, raw: [] };
 				try {
-					const mRes = await fetch(`/api/unitReadings/line/meters/${meter.id}?timeInterval=${from}_${to}&graphicUnitId=${meter.defaultGraphicUnit}`);
+					const mRes = await fetch(`/api/unitReadings/line/meters/${meter.id}?timeInterval=${from}_${to}&graphicUnitId=${meter.defaultGraphicUnit}&pointAccuracy=raw`);
 					if (!mRes.ok) return { value: 0, start: 0, end: 0, raw: [] };
 					const mData = await mRes.json();
 					const list = preprocessData(mData[String(meter.id)] || []);
@@ -261,12 +341,6 @@ export default function ReportsPage() {
 				fetchMetric(kvaMeter, true)
 			]);
 
-			const fetchedKvah = kvahData.value;
-			const fetchedLag = lagData.value;
-			const fetchedLead = leadData.value;
-			const fetchedKw = kwData.value;
-			const fetchedKva = kvaData.value;
-			const fetchedKwh = kwhData.value;
 			// Extract true cumulative dial readings, filtering out temporary '0' pings to prevent 
 			// geometric artificial inflation during interpolation climbs.
 			// Furthermore, peel off the +5.5h timezone ghosting created by the node-pg driver parsing naive IST inserts as UTC.
@@ -274,13 +348,29 @@ export default function ReportsPage() {
 				.filter((dp: any) => dp.reading > 0)
 				.map((dp: any) => ({
 					...dp,
-					startTimestamp: dp.startTimestamp - (5.5 * 3600 * 1000)
+					startTimestamp: dp.startTimestamp
 				}));
 
 			const cleanTodMeterData = makeClean(kwhData.raw);
 			const cleanTodKvahData = makeClean(kvahData.raw);
 
-			const { bucketMap, currentTariffCategory, currentContractDemand, currentDemandChargeRate, currentBilledDemand, energyRate, wheelingRate, facRate, electricityDutyPct, taxOnSaleRate, todRates } = calculateTOD(cleanTodMeterData, cleanTodKvahData, startDate, endDate, settings.rateHistory || []);
+			const rangeStartTs = new Date(`${startDate}T00:00:00+05:30`).getTime();
+			const rangeEndTs = new Date(`${endDate}T23:59:59.999+05:30`).getTime();
+
+			const startKwhReading = getInterpolatedReading(cleanTodMeterData, rangeStartTs)?.reading || cleanTodMeterData[0]?.reading || 0;
+			const endKwhReading = getInterpolatedReading(cleanTodMeterData, rangeEndTs)?.reading || cleanTodMeterData[cleanTodMeterData.length - 1]?.reading || 0;
+			const fetchedKwh = startKwhReading && endKwhReading ? (endKwhReading - startKwhReading) : 0;
+
+			const startKvahReading = getInterpolatedReading(cleanTodKvahData, rangeStartTs)?.reading || cleanTodKvahData[0]?.reading || 0;
+			const endKvahReading = getInterpolatedReading(cleanTodKvahData, rangeEndTs)?.reading || cleanTodKvahData[cleanTodKvahData.length - 1]?.reading || 0;
+			const fetchedKvah = startKvahReading && endKvahReading ? (endKvahReading - startKvahReading) : 0;
+
+			const fetchedLag = lagData.value;
+			const fetchedLead = leadData.value;
+			const fetchedKw = kwData.value;
+			const fetchedKva = kvaData.value;
+
+			const { bucketMap, currentTariffCategory, currentContractDemand, currentDemandChargeRate, currentBilledDemand, energyRate, wheelingRate, facRate, electricityDutyPct, taxOnSaleRate, todRates } = calculateTOD(cleanTodMeterData, cleanTodKvahData, startDate, endDate, settings.rateHistory || [], fetchedKvah > 0);
 
 			const buckets = TOD_ZONES.map(zone => {
 				const data = bucketMap[zone.name];
@@ -292,7 +382,7 @@ export default function ReportsPage() {
 					if (zone.name === 'Evening') dynamicTodRate = todRates.slot_1218;
 					if (zone.name === 'Peak Late') dynamicTodRate = todRates.slot_1822;
 				}
-				return { ...zone, rate: dynamicTodRate, consumption: data.kwh, baseCharges: data.baseCharges, todCharges: data.todCharges, totalCharges: data.totalCharges, start: data.start, end: data.end };
+				return { ...zone, rate: dynamicTodRate, consumption: fetchedKvah > 0 ? data.kvah : data.kwh, baseCharges: data.baseCharges, todCharges: data.todCharges, totalCharges: data.totalCharges, start: data.start, end: data.end };
 			});
 
 			const totalUnits = buckets.reduce((a, b) => a + b.consumption, 0);
@@ -337,8 +427,8 @@ export default function ReportsPage() {
 			const grandTotal = Math.round(rawGrandTotal);
 
 			// Get overall readings for the strip
-			const overallStart = kwhData.start || 0;
-			const overallEnd = kwhData.end || 0;
+			const overallStart = startKwhReading;
+			const overallEnd = endKwhReading;
 
 			const offPeak = buckets.find(b => b.name === 'Night')!;
 			const peak = buckets.find(b => b.name === 'Peak Late')!;
@@ -383,7 +473,12 @@ export default function ReportsPage() {
 				fetchedKvah,
 				fetchedLag: lagData.value,
 				fetchedLead: leadData.value,
-				kvahData,
+				kvahData: {
+					...kvahData,
+					start: startKvahReading,
+					end: endKvahReading,
+					value: fetchedKvah
+				},
 				lagData,
 				leadData,
 				demandCharges: primaryDemandCharge,
@@ -923,7 +1018,7 @@ export default function ReportsPage() {
 								<tbody>
 									{reportData.buckets.map((b: any, i: number) => (
 										<tr key={i}>
-											<td>{b.time}</td>
+											<td>{b.name} ({b.time})</td>
 											<td>{b.rate}</td>
 											<td>{b.consumption.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</td>
 											<td>{b.baseCharges.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
