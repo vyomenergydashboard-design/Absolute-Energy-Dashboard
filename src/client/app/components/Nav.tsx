@@ -147,7 +147,7 @@ export default function Nav({ style }: { style?: React.CSSProperties }) {
 			case 'ALARM': return '#dc2626';
 			case 'ERROR': return '#ef4444';
 			case 'WARN': return '#f59e0b';
-			default: return '#3b5bfe';
+			default: return '#393282';
 		}
 	};
 

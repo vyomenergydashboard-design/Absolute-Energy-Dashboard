@@ -454,6 +454,17 @@ function DashboardSettingsSection() {
 	const { settings, updateSettings } = useDashboardSettings();
 	const [saved, setSaved] = React.useState(false);
 	const [selectedDevices, setSelectedDevices] = React.useState<string[]>([]);
+	const [mqttSources, setMqttSources] = React.useState<any[]>([]);
+
+	// Fetch MQTT sources to link them with devices and geotags
+	React.useEffect(() => {
+		fetch('/api/mqtt')
+			.then(r => r.json())
+			.then(data => {
+				setMqttSources(data.sources || []);
+			})
+			.catch(() => {});
+	}, []);
 
 	// Logo upload state
 	const [logoPreview, setLogoPreview] = React.useState<string | null>(null);
@@ -942,46 +953,67 @@ function DashboardSettingsSection() {
 							}}>Remove</Button>
 						</div>
 						<div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '12px' }}>
-							<div>
-								<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Select Device (from topic)</Label>
-								<Select<DeviceOpt, false>
-									placeholder="Select a device..."
-									options={deviceOptions}
-									value={deviceOptions.find(o => o.value === device.name) || null}
-									onChange={v => {
-										const newDevices = [...(settings.customDashboardDevices || [])];
-										const newName = v ? v.value : '';
-										// Auto-detect meters for the newly selected device
-										const dm = (allMeters || []).filter(m => m.enabled && getDevice(m.identifier) === newName);
-										const findM = (pats: RegExp[]): number | null => { for (const m of dm) { const id = (m.identifier || '').toLowerCase(); if (pats.some(p => p.test(id))) return m.id; } return null; };
-										// kVAh first so its identifiers are excluded from kWh matching
-										const autoKvah = newName ? findM([/kvah/i, /apparent.*energy/i]) : null;
-										// kWh: avoid matching kvah meters - only match if identifier does NOT contain kvah
-										const autoKwh = newName ? (dm.find(m => { const id = (m.identifier||'').toLowerCase(); return !id.includes('kvah') && (/kwh_import/i.test(id) || /kwh/i.test(id) || /energy_import/i.test(id)); })?.id ?? null) : null;
-										// Demand: kW standalone (not kWh), or explicit demand/active_power
-										const autoDemand = newName ? (dm.find(m => { const id = (m.identifier||'').toLowerCase(); return !id.includes('kwh') && !id.includes('kvah') && (/(?:[/_])kw(?:[/_]|$)/i.test(id) || /demand/i.test(id) || /active.*power/i.test(id)); })?.id ?? null) : null;
-										const autoPf = newName ? findM([/(?:[/_])pf(?:[/_]|$)/i, /power.?factor/i]) : null;
-										newDevices[index] = {
-											...newDevices[index],
-											name: newName,
-											totalKwhMeterId: autoKwh,
-											peakDemandMeterId: autoDemand,
-											powerFactorMeterId: autoPf,
-											energyMeterId: autoKwh,
-											totalKvahMeterId: autoKvah,
-											energyBudgetKwh: null,
-											energyRate: null,
-											energyConsumptionMeterIds: []
-										};
-										updateSettings({ customDashboardDevices: newDevices });
-										setSaved(false);
-									}}
-									styles={dashboardSelectStyles as unknown as StylesConfig<DeviceOpt, false>}
-									menuPortalTarget={document.body}
-									menuPosition="fixed"
-									isClearable
-									noOptionsMessage={() => 'No devices found'}
-								/>
+							<div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+								<div>
+									<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Select Device (from topic)</Label>
+									<Select<DeviceOpt, false>
+										placeholder="Select a device..."
+										options={deviceOptions}
+										value={deviceOptions.find(o => o.value === device.name) || null}
+										onChange={v => {
+											const newDevices = [...(settings.customDashboardDevices || [])];
+											const newName = v ? v.value : '';
+											// Auto-detect meters for the newly selected device
+											const dm = (allMeters || []).filter(m => m.enabled && getDevice(m.identifier) === newName);
+											const findM = (pats: RegExp[]): number | null => { for (const m of dm) { const id = (m.identifier || '').toLowerCase(); if (pats.some(p => p.test(id))) return m.id; } return null; };
+											// kVAh first so its identifiers are excluded from kWh matching
+											const autoKvah = newName ? findM([/kvah/i, /apparent.*energy/i]) : null;
+											// kWh: avoid matching kvah meters - only match if identifier does NOT contain kvah
+											const autoKwh = newName ? (dm.find(m => { const id = (m.identifier||'').toLowerCase(); return !id.includes('kvah') && (/kwh_import/i.test(id) || /kwh/i.test(id) || /energy_import/i.test(id)); })?.id ?? null) : null;
+											// Demand: kW standalone (not kWh), or explicit demand/active_power
+											const autoDemand = newName ? (dm.find(m => { const id = (m.identifier||'').toLowerCase(); return !id.includes('kwh') && !id.includes('kvah') && (/(?:[/_])kw(?:[/_]|$)/i.test(id) || /demand/i.test(id) || /active.*power/i.test(id)); })?.id ?? null) : null;
+											const autoPf = newName ? findM([/(?:[/_])pf(?:[/_]|$)/i, /power.?factor/i]) : null;
+											newDevices[index] = {
+												...newDevices[index],
+												name: newName,
+												totalKwhMeterId: autoKwh,
+												peakDemandMeterId: autoDemand,
+												powerFactorMeterId: autoPf,
+												energyMeterId: autoKwh,
+												totalKvahMeterId: autoKvah,
+												energyBudgetKwh: null,
+												energyRate: null,
+												energyConsumptionMeterIds: []
+											};
+											updateSettings({ customDashboardDevices: newDevices });
+											setSaved(false);
+										}}
+										styles={dashboardSelectStyles as unknown as StylesConfig<DeviceOpt, false>}
+										menuPortalTarget={document.body}
+										menuPosition="fixed"
+										isClearable
+										noOptionsMessage={() => 'No devices found'}
+									/>
+								</div>
+								<div>
+									<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Assigned MQTT Source</Label>
+									<Input
+										type="select"
+										value={device.mqttSourceId || ''}
+										onChange={e => {
+											const newDevices = [...(settings.customDashboardDevices || [])];
+											newDevices[index] = { ...newDevices[index], mqttSourceId: parseInt(e.target.value, 10) || null };
+											updateSettings({ customDashboardDevices: newDevices });
+											setSaved(false);
+										}}
+										style={{ ...inputStyle, width: '100%', maxWidth: '100%' }}
+									>
+										<option value="">(None)</option>
+										{mqttSources.map(src => (
+											<option key={src.id} value={src.id}>{src.topic || src.broker_url}</option>
+										))}
+									</Input>
+								</div>
 							</div>
 							<div>
 								<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Display Label (shown on dashboard)</Label>
@@ -1382,6 +1414,20 @@ function DashboardSettingsSection() {
 									updateSettings({ geotags: newTags });
 									setSaved(false);
 								}} />
+							</div>
+							<div>
+								<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Assigned MQTT Source</Label>
+								<Input type="select" bsSize="sm" value={geotag.mqttSourceId || ''} onChange={e => {
+									const newTags = [...(settings.geotags || [])];
+									newTags[index] = { ...newTags[index], mqttSourceId: parseInt(e.target.value, 10) || null };
+									updateSettings({ geotags: newTags });
+									setSaved(false);
+								}} style={{ height: '31px', fontSize: '13px', padding: '4px 8px' }}>
+									<option value="">(None)</option>
+									{mqttSources.map(src => (
+										<option key={src.id} value={src.id}>{src.topic || src.broker_url}</option>
+									))}
+								</Input>
 							</div>
 						</div>
 					</div>

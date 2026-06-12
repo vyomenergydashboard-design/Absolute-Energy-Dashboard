@@ -197,7 +197,7 @@
 }
 
 .search-box:focus-within {
-  border-color: #3b5bfe;
+  border-color: #0982D0;
   background: white;
 }
 
@@ -298,8 +298,8 @@
 }
 
 .device-card.selected {
-  border-color: #3b5bfe;
-  background: rgba(59, 91, 254, 0.05);
+  border-color: #0982D0;
+  background: rgba(9, 130, 208, 0.05);
 }
 
 .geotag-container.dark .device-card.selected {
@@ -405,7 +405,7 @@
   width: 24px;
   height: 24px;
   border-radius: 50% 50% 50% 0;
-  background: #3b5bfe;
+  background: #0982D0;
   position: absolute;
   transform: rotate(-45deg);
   left: 50%;

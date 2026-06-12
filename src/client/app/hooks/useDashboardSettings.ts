@@ -37,6 +37,7 @@ export interface CustomDashboardDevice {
 	energyBudgetKwh?: number | null;
 	energyRate?: number | null;
 	energyConsumptionMeterIds?: number[];
+	mqttSourceId?: number | null;
 }
 
 export interface GeotagMarker {
@@ -44,6 +45,7 @@ export interface GeotagMarker {
 	label: string;
 	lat: number;
 	lng: number;
+	mqttSourceId?: number | null;
 }
 
 /** Time-of-Day rate slots (Offset from base rate in ₹/kWh, can be negative) */
@@ -132,6 +134,26 @@ let globalSettings: DashboardSettings | null = null;
 let globalIsLoaded = false;
 let globalFetchPromise: Promise<DashboardSettings> | null = null;
 
+if (typeof window !== 'undefined') {
+	window.addEventListener('mqtt-source-switched', async () => {
+		globalSettings = null;
+		globalIsLoaded = false;
+		globalFetchPromise = null;
+		try {
+			const res = await fetch('/api/dashboard/settings');
+			if (res.ok) {
+				const data = await res.json();
+				const merged = { ...defaultSettings, ...data };
+				globalSettings = merged;
+				globalIsLoaded = true;
+				window.dispatchEvent(new CustomEvent('dashboard-settings-update', { detail: merged }));
+			}
+		} catch (err) {
+			console.error('Error reloading settings on source switch', err);
+		}
+	});
+}
+
 /**
  * Hook to read and write dashboard settings from the backend database.
  * Settings include which meters appear on the main dashboard chart,
@@ -182,9 +204,14 @@ export function useDashboardSettings() {
 				setIsLoaded(true);
 			}
 		};
+		const onSourceSwitched = () => {
+			setIsLoaded(false);
+		};
 		window.addEventListener('dashboard-settings-update', sync);
+		window.addEventListener('mqtt-source-switched', onSourceSwitched);
 
 		if (!globalIsLoaded) {
+			setIsLoaded(false);
 			fetchSettings().then(data => {
 				setSettings(data);
 				setIsLoaded(true);
@@ -194,7 +221,10 @@ export function useDashboardSettings() {
 			setIsLoaded(true);
 		}
 
-		return () => window.removeEventListener('dashboard-settings-update', sync);
+		return () => {
+			window.removeEventListener('dashboard-settings-update', sync);
+			window.removeEventListener('mqtt-source-switched', onSourceSwitched);
+		};
 	}, [fetchSettings]);
 
 	const updateSettings = useCallback((partial: Partial<DashboardSettings>) => {

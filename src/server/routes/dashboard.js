@@ -443,8 +443,24 @@ router.get('/settings', async (req, res) => {
     try {
         const db = getConnection();
         
-        // 1. Fetch dashboard_settings
-        let row = await db.oneOrNone('SELECT value FROM global_settings WHERE key = $1', ['dashboard_settings']);
+        // Retrieve active MQTT source to partition settings
+        const activeRow = await db.oneOrNone(
+            `SELECT value FROM global_settings WHERE key = 'active_mqtt_source_id'`
+        );
+        const activeId = activeRow && activeRow.value ? parseInt(activeRow.value, 10) : null;
+        
+        let settingsKey = 'dashboard_settings';
+        if (activeId !== null && !isNaN(activeId)) {
+            settingsKey = `dashboard_settings_${activeId}`;
+        }
+        
+        // 1. Fetch dashboard_settings (try source-specific key first)
+        let row = await db.oneOrNone('SELECT value FROM global_settings WHERE key = $1', [settingsKey]);
+        
+        // Fallback: if source-specific settings don't exist yet, load global dashboard settings
+        if ((!row || !row.value) && settingsKey !== 'dashboard_settings') {
+            row = await db.oneOrNone('SELECT value FROM global_settings WHERE key = $1', ['dashboard_settings']);
+        }
         
         // 2. Fetch legacy settings
         let legacyRow = await db.oneOrNone('SELECT value FROM global_settings WHERE key = $1', ['settings']);
@@ -460,24 +476,8 @@ router.get('/settings', async (req, res) => {
         }
         
         // 3. Auto-migration / self-healing logic:
-        // If legacy settings exist, and the current dashboard_settings either doesn't exist 
-        // or uses the default contractDemand of 100 while the legacy settings has a higher value:
-        if (legacySettings) {
-            const hasDefaultDemand = !settings || 
-                (settings.rateHistory && settings.rateHistory.length > 0 && settings.rateHistory[0].contractDemand === 100);
-            const hasLegacyBetterDemand = 
-                (legacySettings.rateHistory && legacySettings.rateHistory.length > 0 && legacySettings.rateHistory[0].contractDemand > 100);
-                
-            if (!settings || (hasDefaultDemand && hasLegacyBetterDemand)) {
-                console.info("[Self-Healing] Automatically migrating settings from legacy 'settings' key to 'dashboard_settings'");
-                settings = legacySettings;
-                
-                // Write back to DB to permanently heal the DB
-                await db.none(`
-                    INSERT INTO global_settings (key, value) VALUES ($1, $2)
-                    ON CONFLICT (key) DO UPDATE SET value = $2
-                `, ['dashboard_settings', JSON.stringify(settings)]);
-            }
+        if (legacySettings && !settings) {
+            settings = legacySettings;
         }
         
         if (settings) {
@@ -494,14 +494,26 @@ router.post('/settings', async (req, res) => {
     try {
         const db = getConnection();
         const settings = req.body;
+        
+        // Retrieve active MQTT source to partition settings
+        const activeRow = await db.oneOrNone(
+            `SELECT value FROM global_settings WHERE key = 'active_mqtt_source_id'`
+        );
+        const activeId = activeRow && activeRow.value ? parseInt(activeRow.value, 10) : null;
+        
+        let settingsKey = 'dashboard_settings';
+        if (activeId !== null && !isNaN(activeId)) {
+            settingsKey = `dashboard_settings_${activeId}`;
+        }
+        
         await db.none(`
             INSERT INTO global_settings (key, value) VALUES ($1, $2)
             ON CONFLICT (key) DO UPDATE SET value = $2
-        `, ['dashboard_settings', JSON.stringify(settings)]);
+        `, [settingsKey, JSON.stringify(settings)]);
         
         // Re-initialize scheduler with new settings
         const { initScheduler } = require('../services/billMailer');
-        initScheduler(settings);
+        initScheduler(settings, activeId);
 
         res.json({ success: true });
     } catch (e) {
@@ -521,10 +533,16 @@ router.post('/mail-monthly-bill', (req, res) => {
 
 router.post('/test-automated-bill', async (req, res) => {
     try {
+        const db = getConnection();
+        const activeRow = await db.oneOrNone(
+            `SELECT value FROM global_settings WHERE key = 'active_mqtt_source_id'`
+        );
+        const activeId = activeRow && activeRow.value ? parseInt(activeRow.value, 10) : null;
+
         const { sendMonthlyBill } = require('../services/billMailer');
         const { log } = require('../log');
-        log.info('[Dashboard] Manual trigger of automated bill calculation requested.');
-        await sendMonthlyBill(null); // Passing null triggers the automated logic
+        log.info(`[Dashboard] Manual trigger of automated bill calculation requested for active source ID: ${activeId || 'global'}.`);
+        await sendMonthlyBill(null, activeId); // Passing null triggers the automated logic
         res.json({ success: true, message: 'Automated report calculation triggered successfully.' });
     } catch (e) {
         console.error("Error triggering manual automated bill: ", e);

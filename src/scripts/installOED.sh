@@ -177,9 +177,15 @@ fi
 
 # Build webpack if needed
 if [ "$production" == "yes" ] || [ "$OED_PRODUCTION" == "yes" ]; then
-	# Skip webpack build if production bundle already exists (saves RAM on small instances)
+	# Skip webpack build if production bundle already exists and no files are modified (saves RAM on small instances)
 	if [ -f "src/client/public/app/bundle.js" ]; then
-		printf "%s\n" "Production bundle already exists, skipping webpack build. Delete src/client/public/app/bundle.js to force rebuild."
+		newer_files=$(find src/client/app src/common -type f -newer src/client/public/app/bundle.js 2>/dev/null)
+		if [ -z "$newer_files" ]; then
+			printf "%s\n" "Production bundle is up to date, skipping webpack build. Delete src/client/public/app/bundle.js to force rebuild."
+		else
+			printf "%s\n" "Found modified files in src/client/app or src/common, rebuilding production bundle..."
+			npm run webpack:build
+		fi
 	else
 		npm run webpack:build
 	fi

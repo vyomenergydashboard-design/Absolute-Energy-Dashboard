@@ -9,7 +9,7 @@
 	--card-hover-shadow: 0px 8px 32px rgba(0, 0, 0, 0.04);
 	--header-bg: transparent;
 	--header-text: #2B3674;
-	--accent-color: #3B5BFE;
+	--accent-color: #0982D0;
 	--text-label: #A3AED0;
 	--text-value: #2B3674;
 	--divider-color: #E5E7EB;
@@ -41,7 +41,7 @@ body.dark-mode {
 
 .card {
 	background-color: var(--card-bg);
-	border-radius: 20px;
+	border-radius: 10px;
 	box-shadow: var(--card-shadow);
 	border: 1px solid var(--card-border);
 	width: 100%;

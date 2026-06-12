@@ -34,8 +34,8 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 	const { settings, isLoaded } = useDashboardSettings();
 
 	const chartColors = React.useMemo(() => isDarkMode
-		? ['#00F2EA', '#EC4899', '#A855F7', '#A3E635', '#F59E0B', '#F97316']
-		: ['#06B6D4', '#DB2777', '#9333EA', '#65A30D', '#D97706', '#EA580C'], [isDarkMode]);
+		? ['#0982D0', '#88BC31', '#393282', '#F59E0B', '#EF4444', '#8B5CF6']
+		: ['#0982D0', '#88BC31', '#393282', '#F59E0B', '#EF4444', '#8B5CF6'], [isDarkMode]);
 	const [rawData, setRawData] = React.useState<{ meter: any, readings: any[] }[]>([]);
 	const [hoveredTraceIndex, setHoveredTraceIndex] = React.useState<number | null>(null);
 
@@ -165,8 +165,6 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 				mode: 'lines',
 				connectgaps: false,
 				line: { shape: 'spline', smoothing: 1, width: 2, color: chartColors[i % chartColors.length] },
-				fill: 'tozeroy',
-				fillcolor: chartColors[i % chartColors.length] + '1A',
 				name: meter.name
 			} as any;
 		}).filter(t => (t.x as any[]).length > 0);
@@ -225,14 +223,14 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 			shapes.push({
 				type: 'line', xref: 'paper', yref: 'y',
 				x0: 0, x1: 1, y0: globalMax, y1: globalMax,
-				line: { color: isDarkMode ? '#FF3366' : '#DC2626', width: 2, dash: 'dot' }
+				line: { color: '#EF4444', width: 1, dash: 'dot' }
 			});
 		}
 		if (globalMin !== undefined) {
 			shapes.push({
 				type: 'line', xref: 'paper', yref: 'y',
 				x0: 0, x1: 1, y0: globalMin, y1: globalMin,
-				line: { color: isDarkMode ? '#00F2EA' : '#2563EB', width: 2, dash: 'dot' }
+				line: { color: '#0982D0', width: 1, dash: 'dot' }
 			});
 		}
 		return shapes;
@@ -245,7 +243,7 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 				xref: 'paper', yref: 'y', x: 1.0, y: globalMax,
 				text: `Max: ${globalMax.toPrecision(5)}`,
 				showarrow: false,
-				font: { size: 10, color: isDarkMode ? '#FF3366' : '#DC2626' },
+				font: { size: 10, color: '#EF4444' },
 				xanchor: 'right', yshift: 10
 			});
 		}
@@ -254,7 +252,7 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 				xref: 'paper', yref: 'y', x: 1.0, y: globalMin,
 				text: `Min: ${globalMin.toPrecision(5)}`,
 				showarrow: false,
-				font: { size: 10, color: isDarkMode ? '#00F2EA' : '#2563EB' },
+				font: { size: 10, color: '#0982D0' },
 				xanchor: 'right', yshift: -10
 			});
 		}
@@ -292,17 +290,17 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 					fontFamily: 'Inter, sans-serif',
 					fontSize: '10px'
 				}}>
-					<span style={{ color: isDarkMode ? '#FF3366' : '#DC2626', fontWeight: 600, textShadow: isDarkMode ? '0 0 10px rgba(255, 51, 102, 0.4)' : undefined }}>
+					<span style={{ color: '#EF4444', fontWeight: 600 }}>
 						▲ Max: {globalMax.toPrecision(5)}
 					</span>
-					<span style={{ color: isDarkMode ? '#00F2EA' : '#2563EB', fontWeight: 600, textShadow: isDarkMode ? '0 0 10px rgba(0, 242, 234, 0.4)' : undefined }}>
+					<span style={{ color: '#0982D0', fontWeight: 600 }}>
 						▼ Min: {globalMin.toPrecision(5)}
 					</span>
 					<span style={{
 						padding: '2px 6px',
 						borderRadius: '4px',
-						background: isDarkMode ? 'rgba(139,92,246,0.15)' : 'rgba(99,102,241,0.1)',
-						color: isDarkMode ? '#A78BFA' : '#6366F1',
+						background: isDarkMode ? 'rgba(57, 50, 130, 0.15)' : 'rgba(57, 50, 130, 0.08)',
+						color: isDarkMode ? '#a5a0dc' : '#393282',
 						fontWeight: 700
 					}}>
 						Band: {bandValue.toPrecision(5)}

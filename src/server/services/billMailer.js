@@ -4,7 +4,7 @@ const config = require('../config');
 const { getConnection } = require('../db');
 const { log } = require('../log');
 
-let activeCronJob = null;
+const activeCronJobs = new Map();
 
 function getCronString(schedule, settings) {
     let min = 0;
@@ -39,28 +39,66 @@ function getCronString(schedule, settings) {
     }
 }
 
-function initScheduler(settings) {
-    if (activeCronJob) {
-        activeCronJob.stop();
-        activeCronJob = null;
+function initScheduler(settings, sourceId = null) {
+    const jobKey = sourceId !== null ? String(sourceId) : 'global';
+
+    if (activeCronJobs.has(jobKey)) {
+        activeCronJobs.get(jobKey).stop();
+        activeCronJobs.delete(jobKey);
     }
     
     // Only schedule if we have a recipient and mailer is configured
     if (!settings.reportRecipientEmail || !config.mailer || config.mailer.method === 'none') {
-        log.info('[Cron] Automated report mailer disabled (no recipients or mailer not configured).');
+        log.info(`[Cron] Automated report mailer disabled for source: ${jobKey} (no recipients or mailer not configured).`);
         return;
     }
 
     const scheduleMode = settings.reportSchedule || 'monthly_1st';
     const cronStr = getCronString(scheduleMode, settings);
 
-    activeCronJob = cron.schedule(cronStr, () => {
-        log.info('[Cron] Running automated report mailer...');
-        sendMonthlyBill().catch(err => {
-            log.error('[Cron] Automated bill error:', err);
+    const job = cron.schedule(cronStr, () => {
+        log.info(`[Cron] Running automated report mailer for source: ${jobKey}...`);
+        sendMonthlyBill(null, sourceId).catch(err => {
+            log.error(`[Cron] Automated bill error for source ${jobKey}:`, err);
         });
     });
-    log.info(`[Cron] Automated report email scheduled (${scheduleMode}) with cron: ${cronStr}`);
+
+    activeCronJobs.set(jobKey, job);
+    log.info(`[Cron] Automated report email scheduled for source: ${jobKey} (${scheduleMode}) with cron: ${cronStr}`);
+}
+
+async function initAllSchedulers() {
+    const db = getConnection();
+    
+    // 1. Fetch all MQTT sources
+    const sources = await db.any(`SELECT id FROM mqtt_sources WHERE broker_url IS NOT NULL AND broker_url != ''`);
+    
+    // 2. Fetch global/legacy settings
+    const globalRow = await db.oneOrNone("SELECT value FROM global_settings WHERE key = 'dashboard_settings'");
+    let globalSettings = {};
+    if (globalRow && globalRow.value) {
+        try {
+            globalSettings = typeof globalRow.value === 'string' ? JSON.parse(globalRow.value) : globalRow.value;
+        } catch (e) { /* ignore */ }
+    }
+    // Initialize legacy/global scheduler
+    initScheduler(globalSettings, null);
+
+    // 3. Fetch settings for each source and initialize
+    for (const src of sources) {
+        const key = `dashboard_settings_${src.id}`;
+        const row = await db.oneOrNone("SELECT value FROM global_settings WHERE key = $1", [key]);
+        let settings = {};
+        if (row && row.value) {
+            try {
+                settings = typeof row.value === 'string' ? JSON.parse(row.value) : row.value;
+            } catch (e) { /* ignore */ }
+        } else {
+            // Fallback to globalSettings if source specific settings don't exist yet
+            settings = globalSettings;
+        }
+        initScheduler(settings, src.id);
+    }
 }
 
 /**
@@ -290,7 +328,7 @@ function calculateTOD(
 	return { bucketMap };
 }
 
-async function sendMonthlyBill(reportId = null) {
+async function sendMonthlyBill(reportId = null, sourceId = null) {
 	const transporter = getTransporter();
 	if (!transporter) {
 		log.info('[BillMailer] Mailer not configured — skipping monthly bill email.');
@@ -301,9 +339,23 @@ async function sendMonthlyBill(reportId = null) {
 		const db = getConnection();
 		
 		// 1. Fetch dashboard settings for the recipient email
-		const settingsRow = await db.oneOrNone(
-			"SELECT value FROM global_settings WHERE key = 'dashboard_settings'"
+		let settingsKey = 'dashboard_settings';
+		if (sourceId !== null && !isNaN(parseInt(sourceId, 10))) {
+			settingsKey = `dashboard_settings_${sourceId}`;
+		}
+		
+		let settingsRow = await db.oneOrNone(
+			'SELECT value FROM global_settings WHERE key = $1',
+			[settingsKey]
 		);
+		
+		// Fallback: if source-specific settings don't exist yet, load global dashboard settings
+		if ((!settingsRow || !settingsRow.value) && settingsKey !== 'dashboard_settings') {
+			settingsRow = await db.oneOrNone(
+				"SELECT value FROM global_settings WHERE key = 'dashboard_settings'"
+			);
+		}
+		
 		let settings = {};
 		if (settingsRow && settingsRow.value) {
 			try { 
@@ -313,7 +365,7 @@ async function sendMonthlyBill(reportId = null) {
 		
 		const recipientEmail = settings.reportRecipientEmail || config.mailer.to;
 		if (!recipientEmail) {
-			log.error('[BillMailer] No recipient email configured in settings or environment.');
+			log.error(`[BillMailer] No recipient email configured in settings or environment for source: ${sourceId || 'global'}.`);
 			return;
 		}
 
@@ -581,12 +633,21 @@ async function sendMonthlyBill(reportId = null) {
 
 			log.info(`[BillMailer] Calculated TOD automated bill for ${reportPeriodName}: billingUnits=${billingUnits.toFixed(2)}, netTOD=${netTOD.toFixed(2)}, duty=${totalElectricityDuty.toFixed(2)}, grandTotal=${grandTotal}`);
 
-			subject = `Energy Summary - ${reportPeriodName}`;
+			let sourceName = '';
+			if (sourceId !== null) {
+				const srcRow = await db.oneOrNone('SELECT topic, broker_url FROM mqtt_sources WHERE id = $1', [sourceId]);
+				if (srcRow) {
+					sourceName = srcRow.topic || srcRow.broker_url || `Source #${sourceId}`;
+				}
+			}
+
+			const displaySource = sourceName ? ` (${sourceName})` : '';
+			subject = `Energy Summary${displaySource} - ${reportPeriodName}`;
 			htmlBody = `
 				<div style="font-family:Arial,sans-serif;max-width:640px;margin:auto;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;">
 					<div style="background:linear-gradient(135deg,#1e293b 0%,#0f172a 100%);padding:28px 32px;">
 						<h2 style="color:#ffffff;margin:0;font-size:22px;">⚡ Automated Energy Report</h2>
-						<p style="color:#94a3b8;margin:8px 0 0;font-size:14px;">Summary for ${reportPeriodName}</p>
+						<p style="color:#94a3b8;margin:8px 0 0;font-size:14px;">Summary for ${reportPeriodName}${sourceName ? ` - ${sourceName}` : ''}</p>
 					</div>
 					<div style="padding:28px 32px;background:#f8fafc;">
 						<table style="width:100%;border-collapse:collapse;font-size:14px;background:#fff;border-radius:8px;overflow:hidden;border:1px solid #e5e7eb;">
@@ -627,4 +688,4 @@ async function sendMonthlyBill(reportId = null) {
 	}
 }
 
-module.exports = { sendMonthlyBill, initScheduler };
+module.exports = { sendMonthlyBill, initScheduler, initAllSchedulers };

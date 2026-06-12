@@ -42,8 +42,8 @@
 
 /* Remove default blue focus outline from browser */
 .react-daterange-picker__wrapper:focus-within {
-	border-color: #3B5BFE !important;
-	box-shadow: 0 0 0 2px rgba(59, 91, 254, 0.08);
+	border-color: #0982D0 !important;
+	box-shadow: 0 0 0 2px rgba(9, 130, 208, 0.08);
 }
 
 /* Dark Mode Support */
@@ -89,17 +89,17 @@ body.dark-mode .react-calendar__month-view__days__day {
 
 body.dark-mode .react-calendar__tile:enabled:hover,
 body.dark-mode .react-calendar__tile:enabled:focus {
-	background-color: #3B5BFE !important;
+	background-color: #393282 !important;
 	color: #ffffff !important;
 }
 
 body.dark-mode .react-calendar__tile--now {
-	background: rgba(59, 91, 254, 0.2) !important;
+	background: rgba(57, 50, 130, 0.2) !important;
 	color: #ffffff !important;
 }
 
 body.dark-mode .react-calendar__tile--active {
-	background: #3B5BFE !important;
+	background: #393282 !important;
 	color: white !important;
 }
 

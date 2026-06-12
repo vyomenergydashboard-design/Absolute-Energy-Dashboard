@@ -45,49 +45,54 @@ div.plotly-notifier {
 
 /* Global Primary Color Overrides */
 :root {
-	--bs-primary: #3B5BFE;
-	--bs-primary-rgb: 59, 91, 254;
+	--bs-primary: #393282;
+	--bs-primary-rgb: 57, 50, 130;
+	--primary-color: #393282;
+	--secondary-color: #0982D0;
+	--accent-color: #88BC31;
+	--card-radius: 10px;
 }
 
 .btn-primary {
-	background-color: #3B5BFE !important;
-	border-color: #3B5BFE !important;
+	background-color: #393282 !important;
+	border-color: #393282 !important;
+	border-radius: 10px !important;
 }
 
 .btn-primary:hover {
-	background-color: #2f49cb !important;
-	border-color: #2f49cb !important;
+	background-color: #0982D0 !important;
+	border-color: #0982D0 !important;
 }
 
 .text-primary {
-	color: #3B5BFE !important;
+	color: #0982D0 !important;
 }
 
 .bg-primary {
-	background-color: #3B5BFE !important;
+	background-color: #393282 !important;
 }
 
 a {
-	color: #3B5BFE;
+	color: #0982D0;
 	text-decoration: none;
 }
 
 a:hover {
-	color: #2f49cb;
+	color: #393282;
 }
 
 .page-item.active .page-link {
-	background-color: #3B5BFE !important;
-	border-color: #3B5BFE !important;
+	background-color: #393282 !important;
+	border-color: #393282 !important;
 }
 
 .form-control:focus,
 .form-select:focus {
-	border-color: #8b9efe;
-	box-shadow: 0 0 0 0.25rem rgba(59, 91, 254, 0.25);
+	border-color: #0982D0;
+	box-shadow: 0 0 0 0.25rem rgba(9, 130, 208, 0.25);
 }
 
 .form-check-input:checked {
-	background-color: #3B5BFE;
-	border-color: #3B5BFE;
+	background-color: #393282;
+	border-color: #393282;
 }

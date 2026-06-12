@@ -125,6 +125,7 @@ export default function MqttComponent() {
 				setActiveId(id);
 				// Invalidate so selectors re-fetch the new active source and re-filter meters
 				dispatch(baseApi.util.invalidateTags(['ActiveMqttSource', 'MeterData']));
+				window.dispatchEvent(new CustomEvent('mqtt-source-switched'));
 				// Clear selected meters/groups so stale cross-topic selections don't appear in charts
 				dispatch(updateSelectedMeters([]));
 				dispatch(updateSelectedGroups([]));
@@ -148,6 +149,7 @@ export default function MqttComponent() {
 				toast.success('MQTT source disabled.');
 				await fetchSources();
 				dispatch(baseApi.util.invalidateTags(['ActiveMqttSource', 'MeterData']));
+				window.dispatchEvent(new CustomEvent('mqtt-source-switched'));
 				dispatch(updateSelectedMeters([]));
 				dispatch(updateSelectedGroups([]));
 			} else {

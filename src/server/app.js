@@ -205,15 +205,9 @@ const { ensureConversionsExist } = require('./services/graph/initializeConversio
 
 // ── Automated report scheduler ──
 try {
-	const { initScheduler } = require('./services/billMailer');
-	const { getConnection } = require('./db');
-	const db = getConnection();
-	db.oneOrNone("SELECT value FROM global_settings WHERE key = 'dashboard_settings'").then(row => {
-		let settings = {};
-		if (row && row.value) {
-			settings = typeof row.value === 'string' ? JSON.parse(row.value) : row.value;
-		}
-		initScheduler(settings);
+	const { initAllSchedulers } = require('./services/billMailer');
+	initAllSchedulers().catch(err => {
+		log.warn('[Cron] initAllSchedulers error:', err);
 	});
 } catch (cronErr) {
 	log.warn('[Cron] Scheduler error:', cronErr);

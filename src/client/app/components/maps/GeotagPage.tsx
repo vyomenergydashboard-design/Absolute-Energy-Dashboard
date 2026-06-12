@@ -2,7 +2,10 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Circle, Polyline, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
-import { useAppSelector } from '../../redux/reduxHooks';
+import { useAppSelector, useAppDispatch } from '../../redux/reduxHooks';
+import { useNavigate } from 'react-router-dom';
+import { setSelectedDeviceId } from '../../redux/slices/appStateSlice';
+import { metersApi } from '../../redux/api/metersApi';
 import './Geotag.css';
 
 // Fix for default leaflet marker icons in react
@@ -14,6 +17,7 @@ L.Icon.Default.mergeOptions({
 });
 
 import { useDashboardSettings } from '../../hooks/useDashboardSettings';
+import { getToken } from '../../utils/token';
 
 // Types
 interface Device {
@@ -24,6 +28,7 @@ interface Device {
   status: 'online' | 'offline' | 'alert';
   lastUpdated: string;
   type: string;
+  mqttSourceId?: number | null;
 }
 
 const createCustomIcon = (status: string) => {
@@ -54,6 +59,8 @@ function MapController({ center, zoom }: { center: [number, number], zoom: numbe
 export default function GeotagPage() {
   const theme = useAppSelector(state => state.appState.theme);
   const { settings } = useDashboardSettings();
+  const dispatch = useAppDispatch();
+  const navigate = useNavigate();
   
   const devices = useMemo<Device[]>(() => {
     return (settings.geotags || []).map(t => ({
@@ -63,7 +70,8 @@ export default function GeotagPage() {
       lng: t.lng,
       status: 'online',
       lastUpdated: new Date().toISOString(),
-      type: 'Static Geotag'
+      type: 'Static Geotag',
+      mqttSourceId: t.mqttSourceId
     }));
   }, [settings.geotags]);
 
@@ -75,6 +83,25 @@ export default function GeotagPage() {
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [heatmapMode, setHeatmapMode] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [mqttSources, setMqttSources] = useState<any[]>([]);
+
+  useEffect(() => {
+    const fetchMqttSources = async () => {
+      try {
+        const token = getToken();
+        const headers: Record<string, string> = {};
+        if (token) headers['token'] = token;
+        const res = await fetch('/api/mqtt', { headers });
+        if (res.ok) {
+          const data = await res.json();
+          setMqttSources(data.sources || []);
+        }
+      } catch (err) {
+        console.error('Failed to fetch MQTT sources in GeotagPage', err);
+      }
+    };
+    fetchMqttSources();
+  }, []);
 
   // Stats
   const stats = useMemo(() => {
@@ -188,30 +215,35 @@ export default function GeotagPage() {
           </div>
           
           <div className="device-list">
-            {filteredDevices.map(dev => (
-              <div 
-                key={dev.id} 
-                className={`device-card ${selectedDevice?.id === dev.id ? 'selected' : ''}`}
-                onClick={() => handleDeviceClick(dev)}
-              >
-                <div className="card-header">
-                  <div className="title">
-                    <span className={`status-dot ${dev.status}`}></span>
-                    <span className="name">{dev.name}</span>
-                  </div>
-                  <span className="status">
-                    <span className="material-symbols-rounded" style={{ fontSize: '14px', marginRight: '4px' }}>
-                      place
+            {filteredDevices.map(dev => {
+              const matchedSource = mqttSources.find(src => src.id === dev.mqttSourceId);
+              const mqttText = matchedSource ? (matchedSource.topic || matchedSource.broker_url) : 'None';
+              return (
+                <div 
+                  key={dev.id} 
+                  className={`device-card ${selectedDevice?.id === dev.id ? 'selected' : ''}`}
+                  onClick={() => handleDeviceClick(dev)}
+                >
+                  <div className="card-header">
+                    <div className="title">
+                      <span className={`status-dot ${dev.status}`}></span>
+                      <span className="name">{dev.name}</span>
+                    </div>
+                    <span className="status">
+                      <span className="material-symbols-rounded" style={{ fontSize: '14px', marginRight: '4px' }}>
+                        place
+                      </span>
+                      Geotag
                     </span>
-                    Geotag
-                  </span>
+                  </div>
+                  <div className="card-body">
+                    <span className="id">{dev.name} • {dev.type}</span>
+                    <span className="mqtt-source">MQTT Topic: {mqttText}</span>
+                    <span className="time">Last seen: {new Date(dev.lastUpdated).toLocaleTimeString()}</span>
+                  </div>
                 </div>
-                <div className="card-body">
-                  <span className="id">{dev.name} • {dev.type}</span>
-                  <span className="time">Last seen: {new Date(dev.lastUpdated).toLocaleTimeString()}</span>
-                </div>
-              </div>
-            ))}
+              );
+            })}
             {filteredDevices.length === 0 && (
               <div className="no-results">No devices found.</div>
             )}
@@ -233,37 +265,85 @@ export default function GeotagPage() {
             <MapController center={mapCenter} zoom={mapZoom} />
 
             {/* Devices */}
-              {filteredDevices.map(dev => (
-                <Marker 
-                  key={dev.id} 
-                  position={[dev.lat, dev.lng]}
-                  icon={createCustomIcon(dev.status)}
-                  eventHandlers={{
-                    click: () => {
-                      setSelectedDevice(dev);
-                    }
-                  }}
-                >
-                  <Popup className={`custom-popup ${theme}`}>
-                    <div className="popup-content">
-                      <h4>{dev.name}</h4>
-                      <div className="popup-meta">
-                        <span>ID: {dev.id}</span>
-                        <span className={`badge ${dev.status}`}>{dev.status.toUpperCase()}</span>
-                      </div>
-                      <div className="popup-stats">
-                        <div className="stat-item">
-                          <span className="material-symbols-rounded">location_on</span>
-                          <span>{dev.lat.toFixed(4)}, {dev.lng.toFixed(4)}</span>
+              {filteredDevices.map(dev => {
+                const matchedSource = mqttSources.find(src => src.id === dev.mqttSourceId);
+                return (
+                  <Marker 
+                    key={dev.id} 
+                    position={[dev.lat, dev.lng]}
+                    icon={createCustomIcon(dev.status)}
+                    eventHandlers={{
+                      click: () => {
+                        setSelectedDevice(dev);
+                      }
+                    }}
+                  >
+                    <Popup className={`custom-popup ${theme}`}>
+                      <div className="popup-content">
+                        <h4>{dev.name}</h4>
+                        <div className="popup-meta">
+                          <span>ID: {dev.id}</span>
+                          <span className={`badge ${dev.status}`}>{dev.status.toUpperCase()}</span>
+                        </div>
+                        <div className="popup-stats">
+                          <div className="stat-item">
+                            <span className="material-symbols-rounded">location_on</span>
+                            <span>{dev.lat.toFixed(4)}, {dev.lng.toFixed(4)}</span>
+                          </div>
+                          <div className="stat-item">
+                            <span className="material-symbols-rounded">sensors</span>
+                            <span>MQTT: {matchedSource ? (matchedSource.topic || matchedSource.broker_url) : 'None'}</span>
+                          </div>
+                        </div>
+                        <button
+                          className="btn btn-primary btn-sm mt-2 w-100"
+                          style={{
+                            borderRadius: '8px',
+                            fontSize: '12px',
+                            fontWeight: 600,
+                            padding: '6px 12px',
+                            background: 'var(--accent-color, #6366f1)',
+                            border: 'none',
+                            color: '#ffffff',
+                            cursor: 'pointer'
+                          }}
+                          onClick={async () => {
+                            if (dev.mqttSourceId) {
+                              try {
+                                // Switch active MQTT source
+                                await fetch(`/api/mqtt/active/${dev.mqttSourceId}`, { method: 'PUT' });
+                                dispatch(metersApi.util.invalidateTags(['ActiveMqttSource', 'MeterData']));
+                                window.dispatchEvent(new CustomEvent('mqtt-source-switched'));
+                              } catch (err) {
+                                console.error('Failed to switch MQTT source from map', err);
+                              }
+                            }
+                            
+                            // Match the geotag to a custom dashboard device in settings
+                            const matchingDevice = settings.customDashboardDevices?.find(
+                              d => d.mqttSourceId === dev.mqttSourceId || d.name === dev.name
+                            );
+                            if (matchingDevice) {
+                              dispatch(setSelectedDeviceId(matchingDevice.id));
+                            } else {
+                              // If no custom device config, check if we can select by device name from identifier
+                              dispatch(setSelectedDeviceId(dev.name));
+                            }
+                            
+                            // Navigate to dashboard
+                            navigate('/');
+                          }}
+                        >
+                          View on Dashboard
+                        </button>
+                        <div className="popup-footer">
+                          Last updated: {new Date(dev.lastUpdated).toLocaleTimeString()}
                         </div>
                       </div>
-                      <div className="popup-footer">
-                        Last updated: {new Date(dev.lastUpdated).toLocaleTimeString()}
-                      </div>
-                    </div>
-                  </Popup>
-                </Marker>
-              ))}
+                    </Popup>
+                  </Marker>
+                );
+              })}
           </MapContainer>
         </div>
       </div>

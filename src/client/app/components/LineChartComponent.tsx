@@ -72,8 +72,8 @@ export default function LineChartComponent() {
 
 	// Updated Palette: Cyan (L1), Pink (L2), Yellow (L3), etc.
 	const themeColors = React.useMemo(() => isDarkMode
-		? ['#FF007F', '#FFCC00', '#00f2ea', '#5E5CE6', '#10B981']
-		: ['#5E5CE6', '#E11D48', '#10B981', '#F59E0B', '#EF4444'], [isDarkMode]);
+		? ['#0982D0', '#88BC31', '#393282', '#F59E0B', '#EF4444', '#8B5CF6']
+		: ['#0982D0', '#88BC31', '#393282', '#F59E0B', '#EF4444', '#8B5CF6'], [isDarkMode]);
 
 	const currentData: Partial<Plotly.PlotData>[] = React.useMemo(() => {
 		const rawData = meterPlotlyData.concat(groupPlotlyData);
@@ -91,9 +91,7 @@ export default function LineChartComponent() {
 					width: 2,
 					color: color,
 					dash: 'solid'
-				},
-				fill: 'tozeroy',
-				fillcolor: color + '26'   // 15% opacity fill
+				}
 			} as Partial<Plotly.PlotData>;
 		});
 
@@ -323,20 +321,14 @@ export default function LineChartComponent() {
 		// Plotly horizontal line shapes for max and min
 		const bandShapes: Partial<Plotly.Shape>[] = hasData && globalMax > -Number.MAX_VALUE ? [
 			{
-				type: 'line',
-				xref: 'paper',
-				yref: 'y',
-				x0: 0, x1: 1,
-				y0: globalMax, y1: globalMax,
-				line: { color: isDarkMode ? '#EF4444' : '#DC2626', width: 1.5, dash: 'dot' }
+				type: 'line', xref: 'paper', yref: 'y',
+				x0: 0, x1: 1, y0: globalMax, y1: globalMax,
+				line: { color: '#EF4444', width: 1, dash: 'dot' }
 			},
 			{
-				type: 'line',
-				xref: 'paper',
-				yref: 'y',
-				x0: 0, x1: 1,
-				y0: globalMin, y1: globalMin,
-				line: { color: isDarkMode ? '#3B82F6' : '#2563EB', width: 1.5, dash: 'dot' }
+				type: 'line', xref: 'paper', yref: 'y',
+				x0: 0, x1: 1, y0: globalMin, y1: globalMin,
+				line: { color: '#0982D0', width: 1, dash: 'dot' }
 			}
 		] : [];
 
@@ -347,7 +339,7 @@ export default function LineChartComponent() {
 				x: 1.0, y: globalMax,
 				text: `Max: ${globalMax.toPrecision(5)}`,
 				showarrow: false,
-				font: { size: 10, color: isDarkMode ? '#EF4444' : '#DC2626' },
+				font: { size: 10, color: '#EF4444' },
 				xanchor: 'right',
 				yshift: 10
 			},
@@ -356,7 +348,7 @@ export default function LineChartComponent() {
 				x: 1.0, y: globalMin,
 				text: `Min: ${globalMin.toPrecision(5)}`,
 				showarrow: false,
-				font: { size: 10, color: isDarkMode ? '#3B82F6' : '#2563EB' },
+				font: { size: 10, color: '#0982D0' },
 				xanchor: 'right',
 				yshift: -10
 			}
@@ -380,17 +372,17 @@ export default function LineChartComponent() {
 						fontSize: '11px',
 						boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)'
 					}}>
-						<span style={{ color: isDarkMode ? '#EF4444' : '#DC2626', fontWeight: 600 }}>
+						<span style={{ color: '#EF4444', fontWeight: 600 }}>
 							▲ Max: {globalMax.toPrecision(5)}{maxTraceName ? ` (${maxTraceName})` : ''}
 						</span>
-						<span style={{ color: isDarkMode ? '#3B82F6' : '#2563EB', fontWeight: 600 }}>
+						<span style={{ color: '#0982D0', fontWeight: 600 }}>
 							▼ Min: {globalMin.toPrecision(5)}{minTraceName ? ` (${minTraceName})` : ''}
 						</span>
 						<span style={{
 							padding: '2px 8px',
 							borderRadius: '6px',
-							background: isDarkMode ? 'rgba(139,92,246,0.15)' : 'rgba(99,102,241,0.1)',
-							color: isDarkMode ? '#A78BFA' : '#6366F1',
+							background: isDarkMode ? 'rgba(57, 50, 130, 0.15)' : 'rgba(57, 50, 130, 0.08)',
+							color: isDarkMode ? '#a5a0dc' : '#393282',
 							fontWeight: 700
 						}}>
 							Band: {bandValue.toPrecision(5)}
