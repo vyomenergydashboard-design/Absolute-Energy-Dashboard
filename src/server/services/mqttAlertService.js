@@ -82,6 +82,62 @@ async function sendMqttOfflineAlertEmail(sourceName, lastSeenTime, alertInterval
 	}
 }
 
+async function sendMqttOnlineAlertEmail(sourceName, reportRecipientEmail) {
+	const transporter = await getTransporter();
+	if (!transporter) return;
+
+	const recipientEmail = reportRecipientEmail || config.mailer.to;
+	if (!recipientEmail) return;
+
+	const org = config.mailer.org || 'OED';
+	const subject = `[✅ RESOLVED] [${org}] MQTT Data Stream Online`;
+
+	const html = `
+		<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;border:1px solid #10b981;border-radius:8px;overflow:hidden;box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
+			<div style="background:#10b981;padding:20px 24px;color:#ffffff;">
+				<h2 style="margin:0;font-size:20px;">✅ MQTT Stream Online</h2>
+				<p style="margin:4px 0 0;font-size:13px;opacity:0.9;">${org} Energy Dashboard Alert</p>
+			</div>
+			<div style="padding:24px;background:#ecfdf5;">
+				<p style="margin:0 0 16px;color:#065f46;font-size:15px;font-weight:bold;">
+					Good News: Incoming data has been detected from your active MQTT source!
+				</p>
+				<table style="width:100%;border-collapse:collapse;font-size:14px;background:#ffffff;border-radius:6px;overflow:hidden;border:1px solid #f3f4f6;">
+					<tr style="border-bottom:1px solid #f3f4f6;">
+						<td style="padding:12px 10px;color:#6b7280;width:40%;">Active Source</td>
+						<td style="padding:12px 10px;color:#111827;font-weight:600;">${sourceName}</td>
+					</tr>
+					<tr style="border-bottom:1px solid #f3f4f6;">
+						<td style="padding:12px 10px;color:#6b7280;">Status</td>
+						<td style="padding:12px 10px;color:#10b981;font-weight:bold;">ONLINE</td>
+					</tr>
+					<tr>
+						<td style="padding:12px 10px;color:#6b7280;">Time Restored</td>
+						<td style="padding:12px 10px;color:#111827;">${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} (IST)</td>
+					</tr>
+				</table>
+				<p style="margin:20px 0 0;font-size:12px;color:#9ca3af;line-height:1.4;">
+					This email is generated automatically because the MQTT stream has resumed sending data.
+				</p>
+			</div>
+		</div>
+	`;
+
+	const mailOptions = {
+		from: config.mailer.from,
+		to: recipientEmail,
+		subject,
+		html
+	};
+
+	try {
+		const info = await transporter.sendMail(mailOptions);
+		log.info(`[MQTT Alert] Online email alert sent successfully to ${recipientEmail} — ${info.response}`);
+	} catch (err) {
+		log.error(`[MQTT Alert] Failed to send online email alert: ${err.message}`);
+	}
+}
+
 async function checkMqttStatus() {
 	try {
 		const db = getConnection();
@@ -152,7 +208,8 @@ async function checkMqttStatus() {
 			if (isOfflineState) {
 				isOfflineState = false;
 				lastEmailSentTime = 0;
-				log.info(`[MQTT Alert] Alert Cleared! Active MQTT source "${sourceName}" is back online.`);
+				log.alarm(`[MQTT Alert] Alert Cleared! Active MQTT source "${sourceName}" is back online.`);
+				sendMqttOnlineAlertEmail(sourceName, reportRecipientEmail);
 			}
 		}
 	} catch (err) {

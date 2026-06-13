@@ -21,8 +21,8 @@ router.get('/stats', async (req, res) => {
             }
         }
         
-        // Total kWh: Sum of the latest reading for any meter that is a kWh meter
-        let kwhQuery = `
+        // Cumulative kWh: Sum of the latest reading for any meter that is a kWh meter
+        let cumulativeKwhQuery = `
             SELECT SUM(latest.reading) as total
             FROM (
                 SELECT DISTINCT ON (r.meter_id) r.reading
@@ -42,7 +42,7 @@ router.get('/stats', async (req, res) => {
                 meterFilter = `AND r.meter_id IN (${meterIds.join(',')})`;
             }
         }
-        kwhQuery = kwhQuery.replace('{METER_FILTER}', meterFilter);
+        cumulativeKwhQuery = cumulativeKwhQuery.replace('{METER_FILTER}', meterFilter);
 
 
         // Separate filter for demand calculation (if provided)
@@ -60,11 +60,11 @@ router.get('/stats', async (req, res) => {
         const contractDemand = parseFloat(req.query.contractDemand) || 100;
         const energyBudgetKwh = parseFloat(req.query.energyBudgetKwh) || 0;
         
-        const totalKwhRow = await db.oneOrNone(kwhQuery);
-        const totalKwh = totalKwhRow && totalKwhRow.total ? parseFloat(totalKwhRow.total) : 0;
+        const cumulativeKwhRow = await db.oneOrNone(cumulativeKwhQuery);
+        const cumulativeKwh = cumulativeKwhRow && cumulativeKwhRow.total ? parseFloat(cumulativeKwhRow.total) : 0;
 
-        // Total kVAh query
-        let kvahQuery = `
+        // Cumulative kVAh query: Sum of the latest reading for any meter that is a kVAh meter
+        let cumulativeKvahQuery = `
             SELECT SUM(latest.reading) as total
             FROM (
                 SELECT DISTINCT ON (r.meter_id) r.reading
@@ -83,10 +83,10 @@ router.get('/stats', async (req, res) => {
                 kvahMeterFilter = `AND r.meter_id IN (${kvahMeterIds.join(',')})`;
             }
         }
-        kvahQuery = kvahQuery.replace('{METER_FILTER}', kvahMeterFilter);
+        cumulativeKvahQuery = cumulativeKvahQuery.replace('{METER_FILTER}', kvahMeterFilter);
 
-        const totalKvahRow = await db.oneOrNone(kvahQuery);
-        const totalKvah = totalKvahRow && totalKvahRow.total ? parseFloat(totalKvahRow.total) : 0;
+        const cumulativeKvahRow = await db.oneOrNone(cumulativeKvahQuery);
+        const cumulativeKvah = cumulativeKvahRow && cumulativeKvahRow.total ? parseFloat(cumulativeKvahRow.total) : 0;
 
         let kvahDiff = 0;
 
@@ -118,7 +118,7 @@ router.get('/stats', async (req, res) => {
         
         if (!pfMeterFilter) {
             // Fallback: Power Factor (PF) = Total kWh / Total kVAh (Cumulative)
-            powerFactor = (totalKvah > 0 && totalKwh > 0) ? Math.min(1.0, totalKwh / totalKvah) : 1.0;
+            powerFactor = (cumulativeKvah > 0 && cumulativeKwh > 0) ? Math.min(1.0, cumulativeKwh / cumulativeKvah) : 1.0;
         }
 
         // Peak Demand (kW) = ΔEnergy (kWh) / Time (hours)
@@ -217,6 +217,29 @@ router.get('/stats', async (req, res) => {
         const consumptionRow = await db.oneOrNone(consumptionQuery);
         const monthlyConsumption = consumptionRow && consumptionRow.total ? parseFloat(consumptionRow.total) : 0;
 
+        const selectedKwhConsumptionQuery = `
+            SELECT SUM(latest.reading - first.reading) as total
+            FROM (
+                SELECT DISTINCT ON (r.meter_id) r.reading, r.meter_id
+                FROM readings r
+                JOIN meters m ON r.meter_id = m.id
+                JOIN units u ON m.unit_id = u.id
+                WHERE u.name ILIKE '%kwh%' ${meterFilter} ${sourceFilter}
+                  AND r.start_timestamp >= '${startOfMonthISO}'
+                ORDER BY r.meter_id, r.start_timestamp ASC
+            ) first
+            JOIN (
+                SELECT DISTINCT ON (r.meter_id) r.reading, r.meter_id
+                FROM readings r
+                JOIN meters m ON r.meter_id = m.id
+                JOIN units u ON m.unit_id = u.id
+                WHERE u.name ILIKE '%kwh%' ${meterFilter} ${sourceFilter}
+                ORDER BY r.meter_id, r.start_timestamp DESC
+            ) latest ON first.meter_id = latest.meter_id;
+        `;
+        const selectedKwhConsumptionRow = await db.oneOrNone(selectedKwhConsumptionQuery);
+        const selectedKwhMonthlyConsumption = selectedKwhConsumptionRow && selectedKwhConsumptionRow.total ? parseFloat(selectedKwhConsumptionRow.total) : 0;
+
         // Present Unit calculation: same calculation (latest - first reading of the month) for kVAh
         const kvahDiffQuery = `
             SELECT SUM(latest.reading - first.reading) as total
@@ -245,6 +268,9 @@ router.get('/stats', async (req, res) => {
 
         // If kvah is used for billing/present units, use kVAh monthly consumption as monthlyConsumption
         const finalMonthlyConsumption = req.query.kvahMeters ? kvahDiff : monthlyConsumption;
+
+        const totalKwh = cumulativeKwh;
+        const totalKvah = cumulativeKvah;
 
         // Energy budget = (((Monthly consumption * rate) / Monthly budget limit) × 100)
         // If energyRate is 0, we treat the budget limit as a kWh limit directly.
@@ -329,6 +355,8 @@ router.get('/stats', async (req, res) => {
         res.json({
             totalKwh: totalKwh.toFixed(2),
             totalKvah: totalKvah.toFixed(2),
+            cumulativeKwh: cumulativeKwh.toFixed(2),
+            cumulativeKvah: cumulativeKvah.toFixed(2),
             presentUnit: kvahDiff.toFixed(2),
             currentDemand: currentDemand.toFixed(2),
             demandTrend: demandTrend, // 'up' or 'down'
@@ -337,6 +365,7 @@ router.get('/stats', async (req, res) => {
             powerFactor: powerFactor.toFixed(3),
             latestTs: demandRow ? demandRow.latest_ts : null,
             monthlyConsumption: finalMonthlyConsumption.toFixed(2),
+            monthlyConsumptionKwh: selectedKwhMonthlyConsumption.toFixed(2),
             energyBudgetKwh: energyBudgetKwh,
             energyRate: energyRate,
             kwhHistory,

@@ -71,12 +71,25 @@ export default function LineChartComponent() {
 	const isDarkMode = theme === 'dark';
 
 	// Updated Palette: Cyan (L1), Pink (L2), Yellow (L3), etc.
-	const themeColors = React.useMemo(() => isDarkMode
-		? ['#0982D0', '#88BC31', '#393282', '#F59E0B', '#EF4444', '#8B5CF6']
-		: ['#0982D0', '#88BC31', '#393282', '#F59E0B', '#EF4444', '#8B5CF6'], [isDarkMode]);
+	const themeColors = React.useMemo(() => [
+		'#6C6AF9', // purple
+		'#0EA5E9', // blue
+		'#51B4AF', // teal
+		'#88BD2F', // green
+		'#9291f7', // purple light
+		'#38bdf8'  // blue light
+	], []);
 
 	const currentData: Partial<Plotly.PlotData>[] = React.useMemo(() => {
 		const rawData = meterPlotlyData.concat(groupPlotlyData);
+
+		const hexToRgba = (hex: string, alpha = 0.12) => {
+			const cleanHex = hex.replace('#', '');
+			const r = parseInt(cleanHex.substring(0, 2), 16);
+			const g = parseInt(cleanHex.substring(2, 4), 16);
+			const b = parseInt(cleanHex.substring(4, 6), 16);
+			return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+		};
 
 		const mappedData = rawData.map((trace, i) => {
 			const color = themeColors[i % themeColors.length];
@@ -91,7 +104,9 @@ export default function LineChartComponent() {
 					width: 2,
 					color: color,
 					dash: 'solid'
-				}
+				},
+				fill: 'tozeroy',
+				fillcolor: hexToRgba(color, 0.12)
 			} as Partial<Plotly.PlotData>;
 		});
 

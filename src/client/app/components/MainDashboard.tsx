@@ -77,8 +77,11 @@ export type DashboardStats = {
 	powerFactor: string;
 	latestTs: string | null;
 	monthlyConsumption?: string;
+	monthlyConsumptionKwh?: string;
 	energyBudgetKwh?: number;
 	energyRate?: number;
+	cumulativeKwh?: string;
+	cumulativeKvah?: string;
 };
 
 interface MqttSourceInfo {
@@ -95,7 +98,7 @@ export default function DashboardComponents() {
 
 	React.useEffect(() => {
 		const checkMqttAlert = async () => {
-			if (document.hidden) return; // Pause polling when tab is inactive / in background
+			if (document.hidden) return;
 			try {
 				const res = await fetch('/api/mqtt/alert-status');
 				if (res.ok) {
@@ -143,7 +146,6 @@ export default function DashboardComponents() {
 				const headers: Record<string, string> = {};
 				if (token) headers['token'] = token;
 
-				// Logged-in non-admin with zero grants = no source access at all
 				if (isLoggedIn && !isAdmin && allowedSourceIds.length === 0) {
 					setMqttSources([]);
 					setActiveSourceId(null);
@@ -155,14 +157,12 @@ export default function DashboardComponents() {
 					const data = await mqttRes.json();
 					let sources: MqttSourceInfo[] = data.sources || [];
 
-					// Defense-in-depth: client-side filter by allowedSourceIds for non-admin
 					if (isLoggedIn && !isAdmin && allowedSourceIds.length > 0) {
 						const allowedSet = new Set(allowedSourceIds);
 						sources = sources.filter(s => allowedSet.has(s.id));
 					}
 
 					setMqttSources(sources);
-					// If user only has access to one source, auto-select it
 					if (!isAdmin && sources.length === 1) {
 						setActiveSourceId(sources[0].id);
 					} else {
@@ -192,6 +192,8 @@ export default function DashboardComponents() {
 	const [stats, setStats] = React.useState<DashboardStats>({
 		totalKwh: '0.00',
 		totalKvah: '0.00',
+		cumulativeKwh: '0.00',
+		cumulativeKvah: '0.00',
 		presentUnit: '0.00',
 		currentDemand: '0.00',
 		demandTrend: 'up',
@@ -200,16 +202,17 @@ export default function DashboardComponents() {
 		powerFactor: '1.000',
 		latestTs: null,
 		monthlyConsumption: '0.00',
+		monthlyConsumptionKwh: '0.00',
 		energyBudgetKwh: 0,
 		energyRate: 0
 	});
 	const [lastDisplayed, setLastDisplayed] = React.useState<string>(new Date().toLocaleTimeString());
+	const [lastSyncSecs, setLastSyncSecs] = React.useState<number>(0);
 
 	// Sparkline history (last 15 readings)
 	const [kwhHistory, setKwhHistory] = React.useState<number[]>([]);
 	const [kvahHistory, setKvahHistory] = React.useState<number[]>([]);
 	const [demandHistory, setDemandHistory] = React.useState<number[]>([]);
-	// Track previous cumulative values to compute deltas for kWh/kVAh sparklines
 	const prevKwhRef = React.useRef<number | null>(null);
 	const prevKvahRef = React.useRef<number | null>(null);
 
@@ -223,7 +226,6 @@ export default function DashboardComponents() {
 			x: (i / (data.length - 1)) * w,
 			y: h - ((v - min) / range) * (h - 6) - 3
 		}));
-		// Cubic bezier with horizontal control points for smooth curves
 		let d = `M${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)}`;
 		for (let i = 0; i < pts.length - 1; i++) {
 			const dx = (pts[i + 1].x - pts[i].x) * 0.5;
@@ -236,33 +238,10 @@ export default function DashboardComponents() {
 		return d;
 	};
 
-	const lastKwhPt = React.useMemo(() => {
-		if (kwhHistory.length < 2) return { cx: 100, cy: 4 };
-		const min = Math.min(...kwhHistory); const max = Math.max(...kwhHistory); const range = max - min || 1;
-		const last = kwhHistory[kwhHistory.length - 1];
-		return { cx: 100, cy: 45 - ((last - min) / range) * 39 - 3 };
-	}, [kwhHistory]);
-
-	const lastKvahPt = React.useMemo(() => {
-		if (kvahHistory.length < 2) return { cx: 100, cy: 4 };
-		const min = Math.min(...kvahHistory); const max = Math.max(...kvahHistory); const range = max - min || 1;
-		const last = kvahHistory[kvahHistory.length - 1];
-		return { cx: 100, cy: 45 - ((last - min) / range) * 39 - 3 };
-	}, [kvahHistory]);
-
-	const lastDemandPt = React.useMemo(() => {
-		if (demandHistory.length < 2) return { cx: 100, cy: 4 };
-		const min = Math.min(...demandHistory); const max = Math.max(...demandHistory); const range = max - min || 1;
-		const last = demandHistory[demandHistory.length - 1];
-		return { cx: 100, cy: 45 - ((last - min) / range) * 39 - 3 };
-	}, [demandHistory]);
-
-
 	React.useEffect(() => {
 		if (!isLoaded) return;
 		const fetchStats = async () => {
 			try {
-				// Get the active tariff (latest entry by effectiveDate)
 				const rateHistory = settings.rateHistory ?? [];
 				const activeTariff = rateHistory.length > 0
 					? [...rateHistory].sort((a, b) => b.effectiveDate.localeCompare(a.effectiveDate))[0]
@@ -280,11 +259,8 @@ export default function DashboardComponents() {
 					if (customDevice.powerFactorMeterId) params.set('powerFactorMeters', String(customDevice.powerFactorMeterId));
 					if (customDevice.energyMeterId) params.set('budgetMeters', String(customDevice.energyMeterId));
 					if (customDevice.totalKvahMeterId) params.set('kvahMeters', String(customDevice.totalKvahMeterId));
-
-					// Override budget/rate if specified on the device
 					if (customDevice.energyBudgetKwh != null) params.set('energyBudgetKwh', String(customDevice.energyBudgetKwh));
 					else params.set('energyBudgetKwh', String(energyBudgetKwh));
-
 					if (customDevice.energyRate != null) params.set('energyRate', String(customDevice.energyRate));
 					else params.set('energyRate', String(energyRate));
 				} else {
@@ -302,7 +278,6 @@ export default function DashboardComponents() {
 				}
 
 				params.set('contractDemand', String(contractDemand));
-				// Pass active MQTT source to filter stats
 				if (activeSourceId) {
 					params.set('sourceId', String(activeSourceId));
 				}
@@ -312,12 +287,13 @@ export default function DashboardComponents() {
 					const data = await res.json();
 					setStats(data);
 					setLastDisplayed(new Date().toLocaleTimeString());
-					// Append to sparkline histories (keep last 15 points)
+					setLastSyncSecs(0);
+					// Fire sync event for Nav chip
+					window.dispatchEvent(new CustomEvent('dashboard-synced'));
+
 					const kwh = parseFloat(data.totalKwh) || 0;
 					const kvah = parseFloat(data.totalKvah) || 0;
 					const demand = parseFloat(data.currentDemand) || 0;
-					// For cumulative kWh/kVAh, store the delta vs previous reading so
-					// the sparkline shows rate-of-change rather than a flat total
 					const kwhDelta = prevKwhRef.current !== null ? Math.max(0, kwh - prevKwhRef.current) : 0;
 					const kvahDelta = prevKvahRef.current !== null ? Math.max(0, kvah - prevKvahRef.current) : 0;
 					prevKwhRef.current = kwh;
@@ -331,28 +307,32 @@ export default function DashboardComponents() {
 			}
 		};
 		fetchStats();
-		const interval = setInterval(fetchStats, 10000); // 10s refresh
+		const interval = setInterval(fetchStats, 10000);
 		return () => clearInterval(interval);
 	}, [settings, activeSourceId, selectedDevice]);
 
-	// ✅ Trigger window resize when sidebar toggles to refresh graphs
+	// Increment sync counter
+	React.useEffect(() => {
+		const tick = setInterval(() => setLastSyncSecs(s => s + 1), 1000);
+		return () => clearInterval(tick);
+	}, []);
+
+	// Trigger window resize when sidebar toggles to refresh graphs
 	React.useEffect(() => {
 		const timer = setTimeout(() => {
 			window.dispatchEvent(new Event('resize'));
-		}, 350); // Slightly more than the 300ms transition
+		}, 350);
 		return () => clearTimeout(timer);
 	}, [sidebarCollapsed]);
 
 	const filteredMeters = React.useMemo(() => {
 		if (!activeSourceMeters) return [];
 		let meters = activeSourceMeters;
-
-		// If meter status meters are configured in settings, filter to those
 		if (settings.meterStatusMeterIds.length > 0) {
 			const statusSet = new Set(settings.meterStatusMeterIds);
 			meters = meters.filter(m => statusSet.has(m.id));
 		}
-		return meters.slice(0, 1000); // Limit to 1000 for performance
+		return meters.slice(0, 1000);
 	}, [activeSourceMeters, settings.meterStatusMeterIds]);
 
 	const [expandedDevices, setExpandedDevices] = React.useState<Record<string, boolean>>({});
@@ -404,7 +384,7 @@ export default function DashboardComponents() {
 		} else if (settings.dashboardMeterIds.length > 0) {
 			meterIds = settings.dashboardMeterIds;
 		}
-		if (meterIds.length === 0 || !activeSourceMeters || activeSourceMeters.length === 0) return 'Energy Consumption';
+		if (meterIds.length === 0 || !activeSourceMeters || activeSourceMeters.length === 0) return 'Power Consumption';
 
 		const idSet = new Set(meterIds);
 		const names = activeSourceMeters
@@ -412,8 +392,6 @@ export default function DashboardComponents() {
 			.map(m => (m.identifier || m.name || '').toLowerCase());
 		const combined = names.join(' ');
 
-		// Pattern-based detection from meter identifiers
-		// Note: \b doesn't work across underscores (e.g. _Voltage_), so we use [_/\s] or non-alpha boundaries
 		const hasVoltage = /(?:^|[_/\s])(?:v[123]n?|v[rsy]|voltage|volt|vll|vln)(?:$|[_/\s])/i.test(combined);
 		const hasCurrent = /(?:^|[_/\s])(?:i[123]|i[rsy]|current|amp)(?:$|[_/\s])/i.test(combined);
 		const hasPF = /(?:^|[_/\s])(?:pf|power[_\s]?factor)(?:$|[_/\s])/i.test(combined);
@@ -431,12 +409,12 @@ export default function DashboardComponents() {
 		if (hasFreq && !hasKwh && !hasVoltage && !hasCurrent) return 'Frequency';
 		if (hasThd && !hasKwh && !hasVoltage && !hasCurrent) return 'THD';
 		if (hasKvah) return 'Apparent Energy (kVAh)';
-		if (hasKwh) return 'Energy Consumption';
+		if (hasKwh) return 'Power Consumption';
 		if (hasKva) return 'Apparent Power (kVA)';
-		if (hasKw) return 'Power';
+		if (hasKw) return 'Power Consumption';
 		if (hasKvar) return 'Reactive Power (kVAR)';
 
-		return 'Energy Consumption';
+		return 'Power Consumption';
 	}, [selectedDevice, settings.customDashboardDevices, settings.dashboardMeterIds, activeSourceMeters]);
 
 	const isTotalKwhMapped = selectedDevice && (customDevice
@@ -468,313 +446,472 @@ export default function DashboardComponents() {
 		return filteredMeters;
 	}, [filteredMeters, settings.customDashboardDevices, selectedDevice, groupedMeters]);
 
+	// PF label
+	const pfValue = isPowerFactorMapped ? parseFloat(stats.powerFactor) : 0;
+	const pfStatus = pfValue > 0.95 ? 'Excellent' : pfValue < 0.9 ? 'Poor' : 'Good';
+	const pfStatusColor = pfValue > 0.95 ? '#10b981' : pfValue < 0.9 ? '#ef4444' : '#f59e0b';
+	const pfLag = pfValue < 1.0 ? 'Lagging' : 'Unity';
+
+	// Energy budget values
+	const rateHistory = settings.rateHistory ?? [];
+	const activeTariff = rateHistory.length > 0
+		? [...rateHistory].sort((a, b) => b.effectiveDate.localeCompare(a.effectiveDate))[0]
+		: null;
+	const contractDemand = activeTariff?.contractDemand ?? 100;
+
+	const budgetKwh = stats.energyBudgetKwh || 0;
+	const usedKwh = parseFloat(stats.monthlyConsumption || '0');
+	const currentRate = stats.energyRate || activeTariff?.energyRate || 7.76;
+	const budgetUtilized = usedKwh * currentRate;
+	const utilizationPct = budgetKwh > 0 ? (budgetUtilized / budgetKwh) * 100 : 0;
+
+	// Sync label
+	const syncLabel = lastSyncSecs < 60 ? `${lastSyncSecs} sec ago` : `${Math.floor(lastSyncSecs / 60)} min ago`;
+
+	// Display meter label for center panel
+	const selectedMeterLabel = (() => {
+		if (settings.customDashboardDevices && settings.customDashboardDevices.length > 0 && selectedDevice) {
+			const dev = settings.customDashboardDevices.find(d => d.id === selectedDevice);
+			return dev?.name || selectedDevice;
+		}
+		return selectedDevice || 'N/A';
+	})();
+
+	// Color palette for meter list
+	const METER_COLORS = [
+		'#6C6AF9', '#0EA5E9', '#51B4AF', '#88BD2F', '#9291f7', '#38bdf8',
+		'#72cdc8', '#a3d441', '#6C6AF9', '#0EA5E9'
+	];
+
+	const cardBg = isDarkMode ? 'var(--card-bg)' : '#ffffff';
+	const cardBorder = isDarkMode ? 'var(--card-border)' : '#e2e8f0';
+	const textMain = isDarkMode ? '#ffffff' : '#1a1a2e';
+	const textSub = isDarkMode ? '#9CA3AF' : '#6B7280';
+
 	return (
 		<main>
+			{/* MQTT Offline Alert */}
 			{mqttAlert && mqttAlert.offline && (
 				<div className="mqtt-offline-alert-banner" style={{
 					background: 'rgba(239, 68, 68, 0.12)',
 					border: '1px solid rgba(239, 68, 68, 0.4)',
-					borderRadius: '16px',
-					padding: '16px 24px',
-					marginBottom: '24px',
+					borderRadius: '12px',
+					padding: '12px 20px',
+					marginBottom: '16px',
 					display: 'flex',
 					alignItems: 'center',
-					gap: '16px',
+					gap: '12px',
 					backdropFilter: 'blur(12px)',
-					boxShadow: '0 0 20px rgba(239, 68, 68, 0.25)',
 				}}>
-					<span className="material-symbols-rounded" style={{ color: '#EF4444', fontSize: '32px', filter: 'drop-shadow(0 0 8px rgba(239, 68, 68, 0.6))' }}>
-						warning
-					</span>
+					<span className="material-symbols-rounded" style={{ color: '#EF4444', fontSize: '24px' }}>warning</span>
 					<div style={{ flex: 1 }}>
-						<h3 style={{ margin: '0 0 4px 0', fontSize: '14px', color: '#EF4444', fontWeight: 700, letterSpacing: '0.3px', textTransform: 'uppercase' }}>
-							MQTT Stream Offline Alert
+						<h3 style={{ margin: '0 0 2px 0', fontSize: '13px', color: '#EF4444', fontWeight: 700 }}>
+							MQTT Stream Offline
 						</h3>
-						<p style={{ margin: 0, fontSize: '13px', color: isDarkMode ? '#e2e8f0' : '#1e293b', fontWeight: 500, lineHeight: 1.4 }}>
-							No data incoming from active source <strong style={{ color: '#EF4444' }}>{mqttAlert.sourceName || 'Unknown'}</strong>. Last seen: <strong style={{ color: isDarkMode ? '#ffffff' : '#111111' }}>{mqttAlert.lastSeen ? new Date(mqttAlert.lastSeen).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : 'Never'}</strong>
+						<p style={{ margin: 0, fontSize: '12px', color: isDarkMode ? '#e2e8f0' : '#1e293b', fontWeight: 500 }}>
+							No data from <strong style={{ color: '#EF4444' }}>{mqttAlert.sourceName || 'Unknown'}</strong>. Last seen: <strong>{mqttAlert.lastSeen ? new Date(mqttAlert.lastSeen).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : 'Never'}</strong>
 						</p>
 					</div>
-					<div style={{ fontSize: '11px', fontWeight: 600, color: '#EF4444', background: 'rgba(239, 68, 68, 0.2)', padding: '6px 12px', borderRadius: '10px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+					<div style={{ fontSize: '11px', fontWeight: 600, color: '#EF4444', background: 'rgba(239, 68, 68, 0.15)', padding: '4px 10px', borderRadius: '8px' }}>
 						Stream Inactive
 					</div>
 				</div>
 			)}
+
+			{/* ============ MAIN GRID ============ */}
 			<div className="main-grids">
-				<div className="total-head" style={{ gridArea: 'total', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: '20px' }}>
-					<div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
-						<span className="material-symbols-rounded" style={{ color: '#0982D0', fontSize: '20px' }}>offline_bolt</span>
-						<h2 style={{ fontSize: '13px', color: isDarkMode ? '#9CA3AF' : '#6B7280', margin: 0, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Total Electricity Usage</h2>
-					</div>
-					<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-						<div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-							<div style={{ display: 'flex', alignItems: 'baseline', gap: '4px' }}>
-								<span style={{ fontSize: '28px', fontWeight: 800, color: 'var(--text-main)', letterSpacing: '-0.5px' }}>{isTotalKwhMapped ? stats.totalKwh : 'N/A'}</span>
-								<span style={{ fontSize: '13px', color: 'var(--text-sub)', fontWeight: 500 }}>kWh</span>
-							</div>
-							<span style={{ fontSize: '10px', color: 'var(--text-sub)', opacity: 0.8 }}>Last updated {lastDisplayed}</span>
+
+				{/* ── ROW 1: 4 Stat Cards ── */}
+
+				{/* Card 1: Total Electricity Usage */}
+				<div className="dash-stat-card" style={{ gridArea: 'total', borderTopColor: '#6C6AF9' }}>
+					<div className="dash-stat-top">
+						<div className="dash-stat-icon" style={{ background: 'linear-gradient(135deg, #6C6AF9, #9291f7)' }}>
+							<span className="material-symbols-rounded">offline_bolt</span>
 						</div>
-						<svg width="100" height="45" viewBox="0 0 100 45" style={{ flexShrink: 0, display: 'block', overflow: 'visible' }}>
-							<path d={buildSparkPath(kwhHistory, 100, 45)} fill="none" stroke="#0982D0" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+						<span className="dash-stat-label">Total Electricity Usage</span>
+					</div>
+					<div className="dash-stat-body">
+						<div>
+							<div className="dash-stat-value">
+								<span className="dash-stat-number">{isTotalKwhMapped ? stats.totalKwh : '—'}</span>
+								<span className="dash-stat-unit">kWh</span>
+							</div>
+							<div className="dash-stat-change" style={{ color: textSub, gap: '4px' }}>
+								<span className="material-symbols-rounded" style={{ fontSize: '14px', color: '#6C6AF9' }}>calendar_month</span>
+								<span>This Month: <strong>{(parseFloat(stats.monthlyConsumptionKwh || '0') || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })} kWh</strong></span>
+							</div>
+						</div>
+						<svg width="90" height="44" viewBox="0 0 90 44" style={{ flexShrink: 0, overflow: 'hidden' }}>
+							<defs>
+								<linearGradient id="grad-kwh" x1="0" y1="0" x2="0" y2="1">
+									<stop offset="0%" stopColor="#6C6AF9" stopOpacity="0.25" />
+									<stop offset="100%" stopColor="#6C6AF9" stopOpacity="0.0" />
+								</linearGradient>
+							</defs>
+							<path d={buildSparkPath(kwhHistory, 90, 44) + ' L90,44 L0,44 Z'} fill="url(#grad-kwh)" />
+							<path d={buildSparkPath(kwhHistory, 90, 44)} fill="none" stroke="#6C6AF9" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
 						</svg>
 					</div>
 				</div>
-				<div className="total-kvah total-head" style={{ gridArea: 'kvah', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: '20px' }}>
-					<div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
-						<span className="material-symbols-rounded" style={{ color: '#88BC31', fontSize: '20px' }}>offline_bolt</span>
-						<h2 style={{ fontSize: '13px', color: isDarkMode ? '#9CA3AF' : '#6B7280', margin: 0, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Total Apparent Energy</h2>
-					</div>
-					<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-						<div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-							<div style={{ display: 'flex', alignItems: 'baseline', gap: '4px' }}>
-								<span style={{ fontSize: '28px', fontWeight: 800, color: 'var(--text-main)', letterSpacing: '-0.5px' }}>{isTotalKvahMapped ? stats.totalKvah : 'N/A'}</span>
-								<span style={{ fontSize: '13px', color: 'var(--text-sub)', fontWeight: 500 }}>kVAh</span>
-							</div>
-							<span style={{ fontSize: '10px', color: 'var(--text-sub)', opacity: 0.8 }}>Last updated {lastDisplayed}</span>
+
+				{/* Card 2: Present Demand */}
+				<div className="dash-stat-card" style={{ gridArea: 'peak', borderTopColor: '#0EA5E9' }}>
+					<div className="dash-stat-top">
+						<div className="dash-stat-icon" style={{ background: 'linear-gradient(135deg, #0EA5E9, #38bdf8)' }}>
+							<span className="material-symbols-rounded">speed</span>
 						</div>
-						<svg width="100" height="45" viewBox="0 0 100 45" style={{ flexShrink: 0, display: 'block', overflow: 'visible' }}>
-							<path d={buildSparkPath(kvahHistory, 100, 45)} fill="none" stroke="#88BC31" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+						<span className="dash-stat-label">Present Demand</span>
+					</div>
+					<div className="dash-stat-body">
+						<div>
+							<div className="dash-stat-value">
+								<span className="dash-stat-number">{isDemandMapped ? stats.currentDemand : '—'}</span>
+								<span className="dash-stat-unit">kW</span>
+							</div>
+							<div className="dash-stat-change" style={{ color: textSub, gap: '4px' }}>
+								<span className="material-symbols-rounded" style={{ fontSize: '14px', color: '#0EA5E9' }}>info</span>
+								<span>Contract Limit: <strong>{contractDemand.toLocaleString()} kW</strong></span>
+							</div>
+						</div>
+						<svg width="90" height="44" viewBox="0 0 90 44" style={{ flexShrink: 0, overflow: 'hidden' }}>
+							<defs>
+								<linearGradient id="grad-demand" x1="0" y1="0" x2="0" y2="1">
+									<stop offset="0%" stopColor="#0EA5E9" stopOpacity="0.25" />
+									<stop offset="100%" stopColor="#0EA5E9" stopOpacity="0.0" />
+								</linearGradient>
+							</defs>
+							<path d={buildSparkPath(demandHistory, 90, 44) + ' L90,44 L0,44 Z'} fill="url(#grad-demand)" />
+							<path d={buildSparkPath(demandHistory, 90, 44)} fill="none" stroke="#0EA5E9" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
 						</svg>
 					</div>
 				</div>
-				<div className="load-utilization" style={{ gridArea: 'load', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-					<div className="load-util" style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: '20px' }}>
-						<div className="load-heading" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-							<h1 className="card-title" style={{ fontSize: '14px', color: isDarkMode ? '#e2e8f0' : '#111111', margin: 0, fontWeight: 600 }}>Power Factor</h1>
-							<div className="load-status" style={{
-								background: parseFloat(stats.powerFactor) > 0.95
-									? 'rgba(16, 185, 129, 0.15)'
-									: parseFloat(stats.powerFactor) < 0.9
-										? 'rgba(239, 68, 68, 0.15)'
-										: 'rgba(255, 0, 127, 0.15)',
-								padding: '4px 10px',
-								borderRadius: '12px'
+
+				{/* Card 3: Total Apparent Energy */}
+				<div className="dash-stat-card" style={{ gridArea: 'kvah', borderTopColor: '#51B4AF' }}>
+					<div className="dash-stat-top">
+						<div className="dash-stat-icon" style={{ background: 'linear-gradient(135deg, #51B4AF, #72cdc8)' }}>
+							<span className="material-symbols-rounded">electric_meter</span>
+						</div>
+						<span className="dash-stat-label">Total Apparent Energy</span>
+					</div>
+					<div className="dash-stat-body">
+						<div>
+							<div className="dash-stat-value">
+								<span className="dash-stat-number">{isTotalKvahMapped ? stats.totalKvah : '—'}</span>
+								<span className="dash-stat-unit">kVAh</span>
+							</div>
+							<div className="dash-stat-change" style={{ color: textSub, gap: '4px' }}>
+								<span className="material-symbols-rounded" style={{ fontSize: '14px', color: '#51B4AF' }}>calendar_month</span>
+								<span>This Month: <strong>{parseFloat(stats.presentUnit || '0').toLocaleString('en-IN', { maximumFractionDigits: 2 })} kVAh</strong></span>
+							</div>
+						</div>
+						<svg width="90" height="44" viewBox="0 0 90 44" style={{ flexShrink: 0, overflow: 'hidden' }}>
+							<defs>
+								<linearGradient id="grad-kvah" x1="0" y1="0" x2="0" y2="1">
+									<stop offset="0%" stopColor="#51B4AF" stopOpacity="0.25" />
+									<stop offset="100%" stopColor="#51B4AF" stopOpacity="0.0" />
+								</linearGradient>
+							</defs>
+							<path d={buildSparkPath(kvahHistory, 90, 44) + ' L90,44 L0,44 Z'} fill="url(#grad-kvah)" />
+							<path d={buildSparkPath(kvahHistory, 90, 44)} fill="none" stroke="#51B4AF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+						</svg>
+					</div>
+				</div>
+
+				{/* Card 4: Energy Utilization (top) */}
+				<div className="dash-stat-card" style={{ gridArea: 'energy-card', borderTopColor: '#88BD2F' }}>
+					<div className="dash-stat-top">
+						<div className="dash-stat-icon" style={{ background: 'linear-gradient(135deg, #88BD2F, #a3d441)' }}>
+							<span className="material-symbols-rounded">bar_chart</span>
+						</div>
+						<span className="dash-stat-label">Energy Utilization</span>
+					</div>
+					<div className="dash-stat-body" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+						<div>
+							<div className="dash-stat-value" style={{ marginBottom: '4px' }}>
+								<span className="dash-stat-number">{budgetKwh > 0 ? `${utilizationPct.toFixed(0)}%` : '—'}</span>
+							</div>
+							<div className={`dash-stat-change ${utilizationPct >= 80 ? 'down' : 'up'}`}>
+								<span className="material-symbols-rounded" style={{ fontSize: '14px' }}>{utilizationPct >= 80 ? 'trending_down' : 'trending_up'}</span>
+								<span>from budget</span>
+							</div>
+						</div>
+						<div style={{ width: '45px', height: '45px', position: 'relative', flexShrink: 0 }}>
+							<CircularProgressbar
+								value={budgetKwh > 0 ? Math.min(utilizationPct, 100) : 0}
+								text=""
+								strokeWidth={10}
+								styles={{
+									path: {
+										stroke: '#88BD2F',
+										strokeLinecap: 'round',
+										transition: 'stroke-dashoffset 0.8s ease 0s'
+									},
+									trail: {
+										stroke: isDarkMode ? 'rgba(255, 255, 255, 0.06)' : '#e2e8f0'
+									}
+								}}
+							/>
+						</div>
+					</div>
+				</div>
+
+				{/* ── ROW 2 LEFT: Power Consumption Chart ── */}
+				<div className="dash-chart-card" style={{ gridArea: 'consumption' }}>
+					<div className="dash-chart-header">
+						<div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+							<span style={{ fontSize: '15px', fontWeight: 600, color: textMain }}>{graphLabel}</span>
+							<span className="material-symbols-rounded" style={{ fontSize: '16px', color: textSub, cursor: 'pointer' }}>info</span>
+						</div>
+						<div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+							<button style={{ background: 'none', border: 'none', cursor: 'pointer', color: textSub, padding: '4px' }}>
+								<span className="material-symbols-rounded" style={{ fontSize: '20px' }}>more_horiz</span>
+							</button>
+						</div>
+					</div>
+					<div className="dash-chart-body">
+						<SimpleLinePage selectedDeviceId={selectedDevice} />
+					</div>
+				</div>
+
+				{/* ── ROW 2 RIGHT: Energy Utilization Detail ── */}
+				<div className="dash-energy-detail" style={{ gridArea: 'energy-detail' }}>
+					{/* SVG Gradient Defs for progress bar */}
+					<svg style={{ height: 0, width: 0, position: 'absolute' }}>
+						<defs>
+							<linearGradient id="utilization-gradient" x1="1" y1="1" x2="0" y2="0">
+								<stop offset="0%" stopColor="#51B4AF" />
+								<stop offset="50%" stopColor="#0EA5E9" />
+								<stop offset="100%" stopColor="#6C6AF9" />
+							</linearGradient>
+						</defs>
+					</svg>
+
+					<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+						<span style={{ fontSize: '14px', fontWeight: 600, color: textMain }}>
+							Energy Utilization ({new Date().toLocaleString('default', { month: 'long', year: 'numeric' })})
+						</span>
+						{/* Status Badge */}
+						<div style={{
+							display: 'flex',
+							alignItems: 'center',
+							padding: '4px 12px',
+							borderRadius: '20px',
+							fontSize: '12px',
+							fontWeight: '600',
+							background: utilizationPct > 100 
+								? 'rgba(239, 68, 68, 0.1)' 
+								: utilizationPct >= 80 
+									? 'rgba(245, 158, 11, 0.1)' 
+									: 'rgba(16, 185, 129, 0.1)',
+							color: utilizationPct > 100 
+								? '#EF4444' 
+								: utilizationPct >= 80 
+									? '#F59E0B' 
+									: '#10B981',
+							border: `1px solid ${
+								utilizationPct > 100 
+									? 'rgba(239, 68, 68, 0.2)' 
+									: utilizationPct >= 80 
+										? 'rgba(245, 158, 11, 0.2)' 
+										: 'rgba(16, 185, 129, 0.2)'
+							}`
+						}}>
+							{utilizationPct > 100 ? 'Over Budget' : utilizationPct >= 80 ? 'Warning' : 'Normal'}
+						</div>
+					</div>
+
+					{/* Horizontal split body */}
+					<div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '24px', flex: 1 }}>
+						{/* Left: Circular progress bar */}
+						<div style={{ width: '140px', height: '140px', position: 'relative', display: 'flex', justifyContent: 'center', alignItems: 'center', flexShrink: 0 }}>
+							<CircularProgressbar
+								value={budgetKwh > 0 ? Math.min(utilizationPct, 100) : 0}
+								text=""
+								strokeWidth={8}
+								styles={{
+									path: {
+										stroke: 'url(#utilization-gradient)',
+										strokeLinecap: 'round',
+										transition: 'stroke-dashoffset 0.8s ease 0s'
+									},
+									trail: {
+										stroke: isDarkMode ? 'rgba(255, 255, 255, 0.05)' : '#e2e8f0'
+									}
+								}}
+							/>
+							{/* Center Text */}
+							<div style={{
+								position: 'absolute',
+								textAlign: 'center'
 							}}>
-								<span className="status-text" style={{
-									color: parseFloat(stats.powerFactor) > 0.95 ? '#10b981' : parseFloat(stats.powerFactor) < 0.9 ? '#ef4444' : '#FF007F',
-									fontSize: '11px',
-									fontWeight: 600
+								<div style={{
+									fontSize: '32px',
+									fontWeight: 800,
+									color: textMain,
+									lineHeight: 1,
+									letterSpacing: '-1px',
+									textShadow: isDarkMode ? '0 0 15px rgba(108, 106, 249, 0.35)' : 'none'
 								}}>
-									{parseFloat(stats.powerFactor) > 0.95 ? 'Excellent' : parseFloat(stats.powerFactor) < 0.9 ? 'Poor' : 'Good'}
-								</span>
+									{budgetKwh > 0 ? `${utilizationPct.toFixed(0)}%` : '—'}
+								</div>
 							</div>
 						</div>
-						<div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flex: 1 }}>
-							<div className="load-prog-ring" style={{ width: '160px', height: '140px', position: 'relative', margin: 0 }}>
-								<svg style={{ height: 0, width: 0, position: 'absolute' }}>
-									<defs>
-										<linearGradient id="pfGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-											<stop offset="0%" stopColor="#393282" />
-											<stop offset="50%" stopColor="#0982D0" />
-											<stop offset="100%" stopColor="#88BC31" />
-										</linearGradient>
-									</defs>
-								</svg>
-								<CircularProgressbar
-									value={isPowerFactorMapped ? parseFloat(stats.powerFactor) * 100 : 0}
-									text={isPowerFactorMapped ? stats.powerFactor : 'N/A'}
-									strokeWidth={6}
-									styles={{
-										text: {
-											fontSize: '20px',
-											fontWeight: '700',
-											fill: isDarkMode ? '#ffffff' : '#111111'
-										},
-										path: {
-											stroke: 'url(#pfGradient)',
-											strokeLinecap: 'round',
-											transition: 'stroke-dashoffset 0.8s ease 0s'
-										},
-										trail: {
-											stroke: isDarkMode ? 'rgba(255,255,255,0.05)' : '#e2e8f0'
-										}
-									}}
-								/>
 
-							</div>
-						</div>
-					</div>
-				</div>
-				<div className="energy-budget" style={{ gridArea: 'energy', display: 'flex', flexDirection: 'column' }}>
-					<div className="energy-util" style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: '20px' }}>
-						<div className="energy-heading" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-							<h1 className="card-title" style={{ fontSize: '14px', color: isDarkMode ? '#e2e8f0' : '#111111', margin: 0, fontWeight: 600 }}>
-								Energy Utilization ({new Date().toLocaleString('default', { month: 'long', year: 'numeric' })})
-							</h1>
-							<div className="energy-status" style={{ background: parseFloat(stats.energyBudget) >= 80 ? 'rgba(239, 68, 68, 0.2)' : 'rgba(16, 185, 129, 0.2)', padding: '4px 10px', borderRadius: '12px' }}>
-								<span className="energy-status-text" style={{ color: parseFloat(stats.energyBudget) >= 80 ? '#ef4444' : '#10b981', fontSize: '11px', fontWeight: 600 }}>
-									{parseFloat(stats.energyBudget) >= 80 ? 'High' : 'Normal'}
-								</span>
-							</div>
-						</div>
-						<div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', flex: 1, gap: '20px' }}>
-							<div className="energy-prog-ring" style={{ width: '220px', flexShrink: 0, margin: 0, position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-								{isDarkMode && (
-									<div style={{
-										position: 'absolute',
-										top: '50%', left: '50%', transform: 'translate(-50%, -50%)',
-										width: '160px', height: '160px',
-										background: 'transparent',
-										pointerEvents: 'none',
-										zIndex: 0
-									}} />
-								)}
-								<svg style={{ height: 0, width: 0, position: 'absolute' }}>
-									<defs>
-										<linearGradient id="energyGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-											<stop offset="0%" stopColor="#393282" />
-											<stop offset="50%" stopColor="#0982D0" />
-											<stop offset="100%" stopColor="#88BC31" />
-										</linearGradient>
-									</defs>
-								</svg>
-								<div style={{ width: '100%', position: 'relative', zIndex: 1 }}>
-									<CircularProgressbar
-										value={isTotalKwhMapped && stats.energyBudgetKwh ? parseFloat(stats.energyBudget) : 0}
-										text={isTotalKwhMapped && stats.energyBudgetKwh ? `${parseFloat(stats.energyBudget).toFixed(0)}%` : 'N/A'}
-										strokeWidth={6}
-										styles={{
-											text: {
-												fontSize: '24px',
-												fontWeight: '700',
-												fill: isDarkMode ? '#ffffff' : '#111111'
-											},
-											path: {
-												stroke: 'url(#energyGradient)',
-												strokeLinecap: 'round',
-												transition: 'stroke-dashoffset 0.8s ease 0s'
-											},
-											trail: {
-												stroke: isDarkMode ? 'rgba(255,255,255,0.04)' : '#e2e8f0'
-											}
-										}}
-									/>
+						{/* Right: Detailed stats */}
+						<div style={{ display: 'flex', flexDirection: 'column', gap: '12px', flex: 1 }}>
+							{/* Budget block */}
+							<div style={{ 
+								borderBottom: `1px solid ${isDarkMode ? 'rgba(255, 255, 255, 0.06)' : '#e2e8f0'}`,
+								paddingBottom: '10px'
+							}}>
+								<div style={{ fontSize: '10px', fontWeight: 600, color: textSub, letterSpacing: '0.8px', textTransform: 'uppercase', marginBottom: '4px' }}>
+									Budget
+								</div>
+								<div style={{ fontSize: '20px', fontWeight: 800, color: textMain, display: 'flex', alignItems: 'center' }}>
+									₹{budgetKwh.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
 								</div>
 							</div>
-							<div style={{ display: 'flex', flexDirection: 'column', gap: '10px', flex: 1, paddingLeft: '10px' }}>
-								<div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-									<p style={{ fontSize: '11px', color: isDarkMode ? '#6B7280' : '#9CA3AF', margin: 0, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Budget</p>
-									<p style={{ fontSize: '16px', color: isDarkMode ? '#ffffff' : '#111111', margin: 0, fontWeight: 700, textShadow: isDarkMode ? '0 0 10px rgba(255,255,255,0.2)' : 'none' }}>₹{stats.energyBudgetKwh || 0}</p>
+
+							{/* Budget Utilization block */}
+							<div style={{ 
+								borderBottom: `1px solid ${isDarkMode ? 'rgba(255, 255, 255, 0.06)' : '#e2e8f0'}`,
+								paddingBottom: '10px'
+							}}>
+								<div style={{ fontSize: '10px', fontWeight: 600, color: textSub, letterSpacing: '0.8px', textTransform: 'uppercase', marginBottom: '4px' }}>
+									Budget Utilization
 								</div>
-								<div style={{ height: '1px', background: isDarkMode ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)', width: '100%' }} />
-								<div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-									<p style={{ fontSize: '11px', color: isDarkMode ? '#6B7280' : '#9CA3AF', margin: 0, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Budget Utilization</p>
-									<p style={{ fontSize: '20px', color: isDarkMode ? '#00F2EA' : '#2563EB', margin: 0, fontWeight: 800, letterSpacing: '-0.5px', textShadow: isDarkMode ? '0 0 12px rgba(0,242,234,0.3)' : 'none' }}>
-										₹{((parseFloat(stats.monthlyConsumption || '0')) * (stats.energyRate || 0)).toFixed(2)}
-									</p>
-									<p style={{ fontSize: '13px', color: '#ffffff', margin: 0, opacity: 1 }}>({stats.monthlyConsumption || 0} Units × ₹{stats.energyRate || 0})</p>
+								<div style={{ fontSize: '20px', fontWeight: 800, color: isDarkMode ? '#00f2fe' : '#0EA5E9', display: 'flex', alignItems: 'center', lineHeight: 1.2 }}>
+									₹{budgetUtilized.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
 								</div>
-								<div style={{ height: '1px', background: isDarkMode ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)', width: '100%' }} />
-								<div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-									<p style={{ fontSize: '11px', color: isDarkMode ? '#6B7280' : '#9CA3AF', margin: 0, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Present Unit</p>
-									<p style={{ fontSize: '16px', color: isDarkMode ? '#ffffff' : '#111111', margin: 0, fontWeight: 700, textShadow: isDarkMode ? '0 0 10px rgba(255,255,255,0.2)' : 'none' }}>
-										{stats.presentUnit !== undefined ? stats.presentUnit : '—'}{' '}
-										<span style={{ fontSize: '11px', fontWeight: 500, color: isDarkMode ? '#9CA3AF' : '#6B7280' }}>
-											units
-										</span>
-									</p>
+								<div style={{ fontSize: '11px', color: textSub, marginTop: '4px', fontWeight: 500 }}>
+									({usedKwh.toLocaleString('en-IN', { maximumFractionDigits: 2 })} Units × ₹{currentRate.toFixed(2)})
+								</div>
+							</div>
+
+							{/* Present Unit block */}
+							<div>
+								<div style={{ fontSize: '10px', fontWeight: 600, color: textSub, letterSpacing: '0.8px', textTransform: 'uppercase', marginBottom: '4px' }}>
+									Present Unit
+								</div>
+								<div style={{ fontSize: '20px', fontWeight: 800, color: textMain }}>
+									{usedKwh.toLocaleString('en-IN', { maximumFractionDigits: 2 })}{' '}
+									<span style={{ fontSize: '12px', fontWeight: 500, color: textSub }}>units</span>
 								</div>
 							</div>
 						</div>
 					</div>
 				</div>
-				<div className="meter-status" style={{ gridArea: 'meter', minHeight: 0, background: isDarkMode ? undefined : '#ffffff', borderRadius: '20px', border: isDarkMode ? undefined : '1px solid #E5E7EB', padding: '20px', display: 'flex', flexDirection: 'column', overflow: 'hidden', height: '100%', boxSizing: 'border-box' }}>
-					<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-						<h1 className="card-title" style={{ fontSize: '14px', color: isDarkMode ? '#e2e8f0' : '#111111', margin: 0, fontWeight: 600 }}>Telemetry List</h1>
-						<div className="energy-status" style={{ background: isDarkMode ? 'rgba(139, 92, 246, 0.2)' : 'rgba(139, 92, 246, 0.1)', padding: '4px 10px', borderRadius: '4px' }}>
-							<span className="energy-status-text" style={{ color: isDarkMode ? '#C4B5FD' : '#7C3AED', fontSize: '11px', fontWeight: 600 }}>
-								{displayMeters.length} Active Telemetries
+
+				{/* ── ROW 3 LEFT: Power Factor ── */}
+				<div className="dash-pf-card" style={{ gridArea: 'pf' }}>
+					<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+						<span style={{ fontSize: '14px', fontWeight: 600, color: textMain }}>Power Factor</span>
+						<button style={{ background: 'none', border: 'none', cursor: 'pointer', color: textSub, padding: '2px' }}>
+							<span className="material-symbols-rounded" style={{ fontSize: '20px' }}>more_horiz</span>
+						</button>
+					</div>
+
+					<div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flex: 1, justifyContent: 'center', gap: '12px' }}>
+						<div style={{ width: '150px', height: '150px', position: 'relative' }}>
+							<CircularProgressbar
+								value={isPowerFactorMapped ? pfValue * 100 : 0}
+								text=""
+								strokeWidth={7}
+								styles={{
+									path: {
+										stroke: '#6C6AF9',
+										strokeLinecap: 'round',
+										transition: 'stroke-dashoffset 0.8s ease 0s'
+									},
+									trail: {
+										stroke: isDarkMode ? 'rgba(255,255,255,0.05)' : '#e2e8f0'
+									}
+								}}
+							/>
+							{/* Center label */}
+							<div style={{
+								position: 'absolute', top: '50%', left: '50%',
+								transform: 'translate(-50%, -50%)',
+								textAlign: 'center'
+							}}>
+								<div style={{ fontSize: '32px', fontWeight: 800, color: textMain, lineHeight: 1 }}>
+									{isPowerFactorMapped ? stats.powerFactor : '—'}
+								</div>
+							</div>
+						</div>
+
+						{/* Status badge */}
+						<div style={{
+							display: 'flex', alignItems: 'center', gap: '6px',
+							background: pfValue > 0.95 ? 'rgba(16,185,129,0.1)' : pfValue < 0.9 ? 'rgba(239,68,68,0.1)' : 'rgba(245,158,11,0.1)',
+							border: `1px solid ${pfStatusColor}40`,
+							padding: '6px 16px', borderRadius: '20px'
+						}}>
+							<span className="material-symbols-rounded" style={{ fontSize: '14px', color: pfStatusColor }}>
+								{pfValue > 0.95 ? 'check_circle' : pfValue < 0.9 ? 'error' : 'warning'}
 							</span>
+							<span style={{ fontSize: '12px', fontWeight: 600, color: pfStatusColor }}>{pfStatus}</span>
 						</div>
 					</div>
-					<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '16px' }}>
-						<h2 style={{ fontSize: '20px', margin: 0, color: isDarkMode ? '#ffffff' : '#000', fontWeight: 500 }}>
-							{(() => {
-								if (settings.customDashboardDevices && settings.customDashboardDevices.length > 0 && selectedDevice) {
-									const dev = settings.customDashboardDevices.find(d => d.id === selectedDevice);
-									return dev?.label || dev?.name || selectedDevice;
-								}
-								return selectedDevice || 'All Devices';
-							})()}
-						</h2>
-					</div>
-					<div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px', paddingBottom: '8px', borderBottom: isDarkMode ? '1px solid rgba(255,255,255,0.1)' : '1px solid #E5E7EB' }}>
-						<span style={{ fontSize: '12px', color: isDarkMode ? '#e2e8f0' : '#4B5563', fontWeight: 500 }}>Telemetry Name</span>
-						<span style={{ fontSize: '12px', color: isDarkMode ? '#e2e8f0' : '#4B5563', fontWeight: 500 }}>Status</span>
-					</div>
-					<div className="meter-list-container" style={{ overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '8px' }}>
-						{displayMeters.map((meter, index) => {
-							const colors = ['#3B82F6', '#EC4899', '#06B6D4', '#8B5CF6', '#10B981', '#F59E0B'];
-							const color = isDarkMode ? colors[index % colors.length] : '#3B82F6';
-							return (
-								<div key={meter.topic || meter.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0' }}>
-									<div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-										<span className="material-symbols-rounded" style={{ color: color, fontSize: '16px' }}>offline_bolt</span>
-										<span style={{ fontSize: '13px', color: isDarkMode ? '#ffffff' : '#111111' }}>{(meter.name && meter.name !== meter.identifier) ? meter.name : (meter.metric_name || (meter.topic ? meter.topic.split('/').pop() : meter.name || 'Unknown Telemetry'))}</span>
-									</div>
-									<span style={{ fontSize: '11px', color: '#10b981', fontWeight: 600, letterSpacing: '0.5px' }}>ACTIVE</span>
-								</div>
-							);
-						})}
-						{displayMeters.length === 0 && (
-							<p style={{ color: '#6B7280', fontSize: '13px', padding: '10px 0' }}>No telemetry found.</p>
-						)}
-					</div>
 				</div>
-				<div className="meter-status" style={{ gridArea: 'filter', minHeight: 0, background: isDarkMode ? undefined : '#ffffff', borderRadius: '10px', border: isDarkMode ? undefined : '1px solid #E5E7EB', padding: '20px', display: 'flex', flexDirection: 'column', gap: '8px', overflow: 'hidden', height: '100%', boxSizing: 'border-box' }}>
-					<div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '0px' }}>
-						<span className="material-symbols-rounded" style={{ color: '#0982D0', fontSize: '20px' }}>offline_bolt</span>
-						<h2 className="card-title" style={{ fontSize: '14px', margin: 0, color: isDarkMode ? '#e2e8f0' : '#6B7280' }}>Selected Meter to display</h2>
-					</div>
-					<div style={{ display: 'flex', flexDirection: 'column', gap: '4px', flexShrink: 0, marginBottom: '12px' }}>
-						{(() => {
-							if (settings.customDashboardDevices && settings.customDashboardDevices.length > 0) {
-								const dev = settings.customDashboardDevices.find(d => d.id === selectedDevice);
-								const displayLabel = dev?.label || dev?.name || 'N/A';
-								const deviceName = dev?.name || '';
-								return (
-									<>
-										<h1 style={{ fontSize: '24px', fontWeight: '700', margin: 0, color: isDarkMode ? '#ffffff' : '#000', letterSpacing: '-0.5px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-											{displayLabel}
-										</h1>
-										{dev?.label && deviceName && (
-											<span style={{ fontSize: '14px', color: isDarkMode ? '#9CA3AF' : '#6B7280', marginTop: '4px', fontWeight: 500 }}>
-												{deviceName}
-											</span>
-										)}
-									</>
-								);
-							}
-							return (
-								<h1 style={{ fontSize: '24px', fontWeight: '700', margin: 0, color: isDarkMode ? '#ffffff' : '#000', letterSpacing: '-0.5px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-									{selectedDevice || 'N/A'}
-								</h1>
-							);
-						})()}
+
+				{/* ── ROW 3 CENTER: Selected Meter to Display ── */}
+				<div className="dash-meter-select-card" style={{ gridArea: 'meter-select' }}>
+					<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+						<span style={{ fontSize: '14px', fontWeight: 600, color: textMain }}>Selected Meter to Display</span>
+						<button style={{ background: 'none', border: 'none', cursor: 'pointer', color: textSub, padding: '2px' }}>
+							<span className="material-symbols-rounded" style={{ fontSize: '20px' }}>more_horiz</span>
+						</button>
 					</div>
 
-					<h3 style={{ fontSize: '14px', color: isDarkMode ? '#e2e8f0' : '#111111', margin: '0 0 8px 0', fontWeight: 600 }}>Meter List</h3>
+					{/* Selected meter pill */}
+					<div style={{
+						display: 'flex', alignItems: 'center', gap: '10px',
+						background: isDarkMode ? 'rgba(108,106,249,0.15)' : '#EEEEFF',
+						border: isDarkMode ? '1px solid rgba(108,106,249,0.3)' : '1px solid #c0bfff',
+						borderRadius: '10px', padding: '10px 14px', marginBottom: '16px'
+					}}>
+						<div style={{
+							width: '32px', height: '32px', borderRadius: '8px',
+							background: 'linear-gradient(135deg, #6C6AF9, #8b89fb)',
+							display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0
+						}}>
+							<span className="material-symbols-rounded" style={{ fontSize: '18px', color: '#fff' }}>electric_bolt</span>
+						</div>
+						<span style={{ fontSize: '14px', fontWeight: 600, color: isDarkMode ? '#a5b4fc' : '#6C6AF9', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+							{selectedMeterLabel}
+						</span>
+					</div>
 
-					<div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+					{/* Telemetry List label + dropdown */}
+					<div style={{ marginBottom: '12px' }}>
+						<p style={{ fontSize: '12px', fontWeight: 600, color: textSub, margin: '0 0 6px 0', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Telemetry List</p>
 						<select
 							value={selectedDevice || ''}
 							onChange={(e) => setSelectedDevice(e.target.value)}
 							style={{
 								width: '100%',
-								padding: '12px 16px',
+								padding: '10px 14px',
 								borderRadius: '10px',
 								border: isDarkMode ? '1px solid rgba(255,255,255,0.1)' : '1px solid #E5E7EB',
-								background: isDarkMode ? 'rgba(0,0,0,0.2)' : '#F3F4F6',
+								background: isDarkMode ? 'rgba(0,0,0,0.2)' : '#F9FAFB',
 								color: isDarkMode ? '#ffffff' : '#111111',
 								fontSize: '14px',
 								fontWeight: '500',
 								outline: 'none',
-								cursor: 'pointer'
+								cursor: 'pointer',
+								appearance: 'none',
+								backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24'%3E%3Cpath fill='%236B7280' d='M7 10l5 5 5-5z'/%3E%3C/svg%3E")`,
+								backgroundRepeat: 'no-repeat',
+								backgroundPosition: 'right 12px center'
 							}}
 						>
 							{settings.customDashboardDevices && settings.customDashboardDevices.length > 0 ? (
 								settings.customDashboardDevices.map(device => (
 									<option key={device.id} value={device.id} style={{ background: isDarkMode ? '#161b22' : '#ffffff' }}>
-										{device.label || device.name}
+										{device.name}
 									</option>
 								))
 							) : (
@@ -786,61 +923,58 @@ export default function DashboardComponents() {
 							)}
 						</select>
 					</div>
-				</div>
-				<div className="peak-demand total-head" style={{ gridArea: 'peak', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: '20px' }}>
-					<div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
-						<span className="material-symbols-rounded" style={{ color: '#393282', fontSize: '20px' }}>speed</span>
-						<h2 style={{ fontSize: '13px', color: isDarkMode ? '#9CA3AF' : '#6B7280', margin: 0, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Present Demand</h2>
-					</div>
-					<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-						<div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-							<div style={{ display: 'flex', alignItems: 'baseline', gap: '4px' }}>
-								<span style={{ fontSize: '28px', fontWeight: 800, color: 'var(--text-main)', letterSpacing: '-0.5px' }}>{isDemandMapped ? stats.currentDemand : 'N/A'}</span>
-								<span style={{ fontSize: '13px', color: 'var(--text-sub)', fontWeight: 500 }}>kW</span>
-							</div>
-							<span style={{ fontSize: '10px', color: 'var(--text-sub)', opacity: 0.8 }}>Last updated {lastDisplayed}</span>
+
+					{/* Live status row */}
+					<div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: 'auto' }}>
+						<div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+							<div className="live-icon" style={{ width: '8px', height: '8px', background: '#10B981', borderRadius: '50%', boxShadow: '0 0 6px rgba(16,185,129,0.7)', flexShrink: 0 }} />
+							<span style={{ fontSize: '12px', color: '#10B981', fontWeight: 600 }}>Live</span>
 						</div>
-						<svg width="100" height="45" viewBox="0 0 100 45" style={{ flexShrink: 0, display: 'block', overflow: 'visible' }}>
-							<path d={buildSparkPath(demandHistory, 100, 45)} fill="none" stroke="#393282" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-						</svg>
+						<span style={{ fontSize: '12px', color: textSub }}>Last Update: {syncLabel}</span>
+						<span className="material-symbols-rounded" style={{ fontSize: '14px', color: textSub, marginLeft: 'auto', cursor: 'pointer' }}>refresh</span>
 					</div>
 				</div>
-				<div className="energy-consumption-graph" style={{ gridArea: 'consumption', minHeight: 0, background: isDarkMode ? undefined : '#ffffff', borderRadius: '10px', border: isDarkMode ? undefined : '1px solid #E5E7EB', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-					<div className="energy-body" style={{ padding: '20px 20px 0 20px' }}>
-						<div className="energy-graph-heading" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-							<div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-								<div className="card-icon" style={{ backgroundColor: '#393282' }}>
-									<span className="material-symbols-rounded">electric_bolt</span>
-								</div>
-								<h1 className="card-title" style={{ fontSize: '14px', color: isDarkMode ? '#e2e8f0' : '#111111', margin: 0, fontWeight: 600 }}>{graphLabel}</h1>
-							</div>
-							<div className="energy-graph-stat">
-								<div className="energy-graph-cont" style={{ display: 'flex', alignItems: 'center', gap: '6px', background: isDarkMode ? 'rgba(255,255,255,0.05)' : '#F3F4F6', padding: '6px 12px', borderRadius: '10px', border: isDarkMode ? '1px solid rgba(255,255,255,0.1)' : '1px solid #E5E7EB' }}>
-									<div className="live-icon" style={{ width: '8px', height: '8px', backgroundColor: '#10B981', borderRadius: '50%', boxShadow: '0 0 8px rgba(16,185,129,0.8)' }}></div>
-									<div className="live-text"><p style={{ margin: 0, fontSize: '12px', color: isDarkMode ? '#e2e8f0' : '#111111', fontWeight: 500 }}>Live</p></div>
-									<span className="material-symbols-rounded" style={{ fontSize: '16px', color: '#9CA3AF' }}>expand_more</span>
-								</div>
-							</div>
-						</div>
+
+				{/* ── ROW 3 RIGHT: Meter Display List ── */}
+				<div className="dash-meter-list-card" style={{ gridArea: 'meter-list' }}>
+					<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+						<span style={{ fontSize: '14px', fontWeight: 600, color: textMain }}>Telemetry List</span>
+						<button style={{ background: 'none', border: 'none', cursor: 'pointer', color: textSub, padding: '2px' }}>
+							<span className="material-symbols-rounded" style={{ fontSize: '20px' }}>more_horiz</span>
+						</button>
 					</div>
-					<div
-						className="energy-graph-wrapper"
-						style={{
-							marginLeft: 0,
-							position: 'relative',
-							borderRadius: '0 0 10px 10px',
-							zIndex: 0,
-							marginTop: 0,
-							overflow: 'hidden',
-							flex: 1,
-							minHeight: 0
-						}}
-					>
-						<SimpleLinePage selectedDeviceId={selectedDevice} />
+
+					<div style={{ display: 'flex', flexDirection: 'column', gap: '0', overflowY: 'auto', flex: 1 }}>
+						{displayMeters.length === 0 ? (
+							<p style={{ color: textSub, fontSize: '13px', textAlign: 'center', marginTop: '20px' }}>No meters found.</p>
+						) : (
+							displayMeters.slice(0, 8).map((meter, index) => {
+								const color = METER_COLORS[index % METER_COLORS.length];
+								const name = (meter.name && meter.name !== meter.identifier)
+									? meter.name
+									: (meter.metric_name || (meter.topic ? meter.topic.split('/').pop() : meter.name || 'Unknown'));
+								return (
+									<div key={meter.id || index} className="dash-meter-list-item">
+										<div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1, minWidth: 0 }}>
+											<div style={{
+												width: '18px', height: '4px', borderRadius: '2px',
+												background: color, flexShrink: 0
+											}} />
+											<span style={{
+												fontSize: '12px', color: textMain, fontWeight: 500,
+												overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'
+											}}>
+												{name}
+											</span>
+										</div>
+									</div>
+								);
+							})
+						)}
 					</div>
 				</div>
+
 			</div>
 		</main>
 	);
 }
-

@@ -140,7 +140,7 @@ export default function AppLayout(props: LayoutProps) {
 	return (
 		<>
 			<ToastContainer transition={Slide} />
-			<div style={{ display: 'flex', width: '100%', height: '100vh', padding: '10px', background: theme === 'dark' ? '#06070f' : undefined, transition: 'background 0.3s ease' }}>
+			<div style={{ display: 'flex', width: '100%', height: '100vh', padding: '10px', background: theme === 'dark' ? '#06070f' : '#f0f2f8', transition: 'background 0.3s ease' }}>
 				{/* Main Navigation Sidebar */}
 				<div style={{ flexShrink: 0 }}>
 					<Sidebar 

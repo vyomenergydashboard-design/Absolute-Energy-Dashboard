@@ -1,10 +1,58 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200');
+
+.material-symbols-rounded {
+    font-family: 'Material Symbols Rounded' !important;
+    font-weight: normal;
+    font-style: normal;
+    font-size: 24px;
+    line-height: 1;
+    letter-spacing: normal;
+    text-transform: none;
+    display: inline-block;
+    white-space: nowrap;
+    word-wrap: normal;
+    direction: ltr;
+    -webkit-font-feature-settings: 'liga';
+    font-feature-settings: 'liga';
+    -webkit-font-smoothing: antialiased;
+}
 
 :root {
-    --bs-btn-bg: #393282;
-    --load-util-color: #393282;
-    --energy-budget-color: #0982D0;
-    --gauge-bg: #E5E7EB;
+    /* === Brand Palette === */
+    --color-purple:      #6C6AF9;
+    --color-purple-light:#8b89fb;
+    --color-purple-dim:  rgba(108,106,249,0.12);
+    --color-blue:        #0EA5E9;
+    --color-blue-light:  #38bdf8;
+    --color-blue-dim:    rgba(14,165,233,0.12);
+    --color-teal:        #51B4AF;
+    --color-teal-light:  #72cdc8;
+    --color-teal-dim:    rgba(81,180,175,0.12);
+    --color-green:       #88BD2F;
+    --color-green-light: #a3d441;
+    --color-green-dim:   rgba(136,189,47,0.12);
+
+    /* === Light Mode Tokens === */
+    --bg-page:           #f0f2f8;
+    --bg-card:           #ffffff;
+    --bg-sidebar:        #0f172a;
+    --border-card:       #e5e7eb;
+    --border-subtle:     #f1f5f9;
+    --text-primary:      #1a1a2e;
+    --text-secondary:    #6B7280;
+    --text-muted:        #9CA3AF;
+
+    /* === Legacy compat === */
+    --bs-btn-bg:         var(--color-purple);
+    --load-util-color:   var(--color-purple);
+    --energy-budget-color: var(--color-blue);
+    --gauge-bg:          #e2e8f0;
+    --primary-color:     var(--color-purple);
+    --secondary-color:   var(--color-blue);
+    --accent-color:      var(--color-purple);
+    --bs-primary:        var(--color-purple);
+    --bs-primary-rgb:    108,106,249;
 }
 
 ::-webkit-scrollbar {
@@ -38,6 +86,7 @@ body {
     padding: 0;
     font-family: Inter, sans-serif;
     overflow: hidden;
+    background-color: var(--bg-page);
 }
 
 /* header and container improvements for Dashboard */
@@ -102,7 +151,7 @@ body {
     gap: 8px;
     margin-bottom: 12px;
     padding-bottom: 12px;
-    border-bottom: 1px solid #E5E7EB;
+    border-bottom: 1px solid #1e293b;
 }
 
 .profile-main-info {
@@ -126,8 +175,8 @@ body {
     height: 40px;
     border-radius: 50%;
     object-fit: cover;
-    border: 2px solid #393282;
-    box-shadow: 0 2px 6px rgba(57, 50, 130, 0.15);
+    border: 2px solid var(--color-purple);
+    box-shadow: 0 2px 6px rgba(108, 106, 249, 0.2);
 }
 
 .profile-info {
@@ -145,13 +194,13 @@ body {
 .profile-info h3 {
     font-size: 13px;
     font-weight: 600;
-    color: #1F2937;
+    color: #f8fafc;
 }
 
 .profile-info p {
     font-size: 11px;
     font-weight: 400;
-    color: #6B7280;
+    color: #94a3b8;
 }
 
 .sidebar.collapsed .profile-main-info {
@@ -176,14 +225,14 @@ body {
 	flex-direction: column;
     position: fixed;
     padding: 10px 12px;
-    color: #6B7280;
+    color: #94a3b8;
     height: 96vh;
     top: 2vh;
     left: 12px;
     border-radius: 10px;
-    background-color: #F5F7FA;
-    border: 1px solid #E5E7EB;
-    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.04);
+    background-color: #0f172a;
+    border: 1px solid #1e293b;
+    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.2);
     box-sizing: border-box;
     z-index: 1000;
 }
@@ -247,7 +296,7 @@ body {
 /* Removed duplicate .sidebar block */
 
 .sidebar a {
-    color: #374151;
+    color: #cbd5e1;
     text-decoration: none;
     font-weight: 500;
 }
@@ -265,7 +314,7 @@ body {
 .nav-section-label {
     font-size: 10px;
     font-weight: 600;
-    color: #9CA3AF;
+    color: #64748b;
     text-transform: uppercase;
     letter-spacing: 0.5px;
     padding: 6px 10px 4px 10px;
@@ -282,30 +331,30 @@ body {
     padding: 8px 10px;
     border-radius: 10px;
     transition: all 0.15s ease;
-    color: #374151;
+    color: #cbd5e1;
     margin-bottom: 0;
     border-left: none;
 }
 
 .nav-item span.material-symbols-rounded {
     font-size: 21px;
-    color: #6B7280;
+    color: #94a3b8;
 }
 
 .nav-item:hover {
-    background-color: #E8ECEF;
-    color: #1F2937;
+    background-color: #1e293b;
+    color: #f8fafc;
     cursor: pointer;
 }
 
 .nav-item:hover span.material-symbols-rounded {
-    color: #374151;
+    color: #f8fafc;
 }
 
 .nav-item.active-nav {
-    background-color: #393282;
+    background-color: var(--color-purple);
     color: #FFFFFF;
-    box-shadow: 0 2px 8px rgba(57, 50, 130, 0.25);
+    box-shadow: 0 2px 8px rgba(108, 106, 249, 0.45);
     border-left: none;
 }
 
@@ -319,7 +368,7 @@ body {
 }
 
 .nav-item:hover a {
-    color: #1F2937;
+    color: #f8fafc;
 }
 
 
@@ -330,7 +379,7 @@ body {
     flex-direction: column;
     gap: 2px;
     padding-top: 12px;
-    border-top: 1px solid #E5E7EB;
+    border-top: 1px solid #1e293b;
 }
 
 .footer-item-simple {
@@ -343,32 +392,32 @@ body {
     padding: 8px 10px;
     border-radius: 10px;
     transition: all 0.15s ease;
-    color: #374151;
+    color: #cbd5e1;
 }
 
 .footer-item-simple span.material-symbols-rounded {
     font-size: 18px;
-    color: #6B7280;
+    color: #94a3b8;
 }
 
 .footer-item-simple a {
-    color: #374151;
+    color: #cbd5e1;
     text-decoration: none;
     font-weight: 500;
 }
 
 .footer-item-simple:hover {
-    background-color: #E8ECEF;
-    color: #1F2937;
+    background-color: #1e293b;
+    color: #f8fafc;
     cursor: pointer;
 }
 
 .footer-item-simple:hover span.material-symbols-rounded {
-    color: #374151;
+    color: #f8fafc;
 }
 
 .footer-item-simple:hover a {
-    color: #1F2937;
+    color: #f8fafc;
 }
 
 /* Keep old styles for backwards compatibility */
@@ -420,7 +469,7 @@ body {
     gap: 8px;
     width: 100%;
     padding: 10px 16px;
-    background: #393282;
+    background: var(--color-purple);
     border: none;
     border-radius: 10px;
     color: #FFFFFF;
@@ -432,7 +481,7 @@ body {
 }
 
 .footer-login-btn:hover {
-    background: #2D4AE0;
+    background: var(--color-purple-light);
     transform: translateY(-1px);
 }
 
@@ -521,7 +570,7 @@ nav .nav-greetings {
     display: flex;
     justify-content: flex-start;
     margin-bottom: 40px;
-    background-color: #0982D0;
+    background-color: #0ea5e9;
     height: 45px;
     width: 400px;
     border-radius: 10px;
@@ -654,10 +703,10 @@ main {
 .total-head {
     grid-area: total;
     background: #FFFFFF;
-    border-radius: 10px;
+    border-radius: 12px;
     color: #111111;
-    border: 1px solid #E5E7EB;
-    box-shadow: 0px 4px 24px rgba(0, 0, 0, 0.02);
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -689,11 +738,11 @@ main {
     color: white !important;
 }
 
-.card-icon.green { background-color: #84CC44; }
-.card-icon.purple { background-color: var(--load-util-color); }
-.card-icon.blue { background-color: var(--energy-budget-color); }
-.card-icon.light-blue { background-color: #00A3FF; }
-.card-icon.orange { background-color: #F59E0B; }
+.card-icon.green { background-color: var(--color-green); }
+.card-icon.purple { background-color: var(--color-purple); }
+.card-icon.blue { background-color: var(--color-blue); }
+.card-icon.light-blue { background-color: var(--color-teal); }
+.card-icon.orange { background-color: #f59e0b; }
 
 .card-title {
     font-size: 16px;
@@ -1026,8 +1075,8 @@ body.dark-mode .total-status span {
 
 .device-icon {
     font-size: 20px;
-    color: #0982D0;
-    background-color: rgba(9, 130, 208, 0.10);
+    color: var(--color-blue);
+    background-color: var(--color-blue-dim);
     padding: 6px;
     border-radius: 10px;
 }
@@ -1534,29 +1583,26 @@ body.dark-mode .device-count {
 /* MINIMAL DARK THEME — Brand Palette */
 :root {
     /* === DARK MODE DESIGN TOKENS === */
-    --bg-dark: #000000;
-    --card-bg: #111111;
-    --card-border: rgba(255, 255, 255, 0.08);
+    --bg-dark: #06070f;
+    --card-bg: #111827;
+    --card-border: rgba(255, 255, 255, 0.07);
 
-    --text-main: #ededed;
-    --text-sub: #a1a1aa;
+    --text-main: #f1f5f9;
+    --text-sub: #9CA3AF;
 
-    /* Brand accents */
-    --color-indigo: #393282;
-    --color-blue:   #0982D0;
-    --color-green:  #88BC31;
+    /* Brand accents (same palette!) */
+    --color-indigo: var(--color-purple);
     --color-red:    #ef4444;
     --color-amber:  #f59e0b;
-    --color-purple: #8b5cf6;
     --color-pink:   #ec4899;
-    --color-cyan:   #06b6d4;
+    --color-cyan:   var(--color-teal);
 
-    /* Legacy neon vars (set to neutral so nothing breaks) */
-    --glow-blue:   rgba(9, 130, 208, 0.3);
+    /* Glow vars */
+    --glow-blue:   rgba(14, 165, 233, 0.3);
     --glow-pink:   rgba(236, 72, 153, 0.3);
-    --glow-cyan:   rgba(6, 182, 212, 0.3);
-    --glow-purple: rgba(139, 92, 246, 0.3);
-    --glow-green:  rgba(136, 188, 49, 0.3);
+    --glow-cyan:   rgba(81, 180, 175, 0.3);
+    --glow-purple: rgba(108, 106, 249, 0.3);
+    --glow-green:  rgba(136, 189, 47, 0.3);
 
     --sidebar-bg: #0a0a0a;
 }
@@ -1568,15 +1614,15 @@ body.dark-mode {
 
 .main-grids {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(280px, 425px);
-    grid-template-rows: 140px 220px minmax(320px, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(260px, 360px);
+    grid-template-rows: 130px minmax(320px, 1fr) minmax(250px, 1fr);
     gap: 16px;
     height: 100%;
     min-height: 0;
     grid-template-areas:
-        "total  peak   kvah   energy"
-        "load   filter filter energy"
-        "consumption consumption consumption meter";
+        "total       peak        kvah        energy-card"
+        "consumption consumption consumption energy-detail"
+        "pf          meter-select meter-select  meter-list";
 }
 
 
@@ -1855,13 +1901,13 @@ body.dark-mode {
 
 @media (max-width: 1200px) {
     .main-grids {
-        grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(240px, 260px);
+        grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(240px, 300px);
         grid-template-areas:
-            "total  peak   energy"
-            "kvah   load   energy"
-            "filter filter meter"
-            "consumption consumption consumption";
-        grid-template-rows: 140px 160px 200px minmax(280px, 1fr);
+            "total      peak        energy-card"
+            "kvah       energy-card energy-card"
+            "consumption consumption energy-detail"
+            "pf          meter-select meter-list";
+        grid-template-rows: 130px 130px minmax(300px, 1fr) minmax(240px, 1fr);
     }
 }
 
@@ -1922,21 +1968,21 @@ body.dark-mode {
 
 .js-plotly-plot .plotly .modebar-btn:hover {
     background: #F9FAFB !important;
-    border-color: #5E5CE6;
+    border-color: var(--color-purple);
     cursor: pointer;
 }
 
 .js-plotly-plot .plotly .modebar-btn:hover path {
-    fill: #5E5CE6 !important;
+    fill: var(--color-purple) !important;
 }
 
 .js-plotly-plot .plotly .modebar-btn.active {
     background: #EEF2FF !important;
-    border-color: #5E5CE6;
+    border-color: var(--color-purple);
 }
 
 .js-plotly-plot .plotly .modebar-btn.active path {
-    fill: #5E5CE6 !important;
+    fill: var(--color-purple) !important;
 }
 
 /* Unified Control Chip Style for React Components */
@@ -1958,8 +2004,8 @@ body.dark-mode {
 
 .control-chip:hover {
     background-color: #F9FAFB;
-    border-color: #5E5CE6;
-    color: #5E5CE6;
+    border-color: var(--color-purple);
+    color: var(--color-purple);
 }
 
 .control-chip.disabled {
@@ -2012,7 +2058,7 @@ body.dark-mode .nav-item:hover {
 body.dark-mode .active-nav {
     background: transparent;
     color: var(--text-main);
-    border-left: 3px solid var(--color-indigo);
+    border-left: 3px solid var(--color-purple);
     font-weight: 600;
 }
 
@@ -2107,7 +2153,7 @@ body.dark-mode .stat-heading h1 {
 
 /* Specific Accent colors from palette */
 body.dark-mode .device-icon {
-    background-color: rgba(9, 130, 208, 0.1);
+    background-color: rgba(14, 165, 233, 0.1);
     color: var(--color-blue) !important;
 }
 
@@ -2759,43 +2805,43 @@ body.dark-mode .total-topic h1 {
 }
 
 /* ---- Override Bootstrap btn-primary (Maps, Logs, everywhere) ---- */
-/* Light mode: crisp indigo instead of Bootstrap's bright blue */
+/* Light mode: brand purple */
 .btn-primary {
-    background-color: #4f46e5 !important;
-    border-color: #4338ca !important;
+    background-color: var(--color-purple) !important;
+    border-color: #5b59e0 !important;
     color: #ffffff !important;
 }
 .btn-primary:hover, .btn-primary:focus {
-    background-color: #4338ca !important;
-    border-color: #3730a3 !important;
+    background-color: var(--color-purple-light) !important;
+    border-color: var(--color-purple) !important;
 }
-/* Dark mode: softer violet */
+/* Dark mode: same purple, slightly lighter */
 body.dark-mode .btn-primary {
-    background-color: #6366f1 !important;
-    border-color: #4f46e5 !important;
+    background-color: var(--color-purple) !important;
+    border-color: #5b59e0 !important;
     color: #ffffff !important;
 }
 body.dark-mode .btn-primary:hover, body.dark-mode .btn-primary:focus {
-    background-color: #4f46e5 !important;
-    border-color: #4338ca !important;
+    background-color: var(--color-purple-light) !important;
+    border-color: var(--color-purple) !important;
 }
 /* btn-outline-primary */
 .btn-outline-primary {
-    color: #4f46e5 !important;
-    border-color: #4f46e5 !important;
+    color: var(--color-purple) !important;
+    border-color: var(--color-purple) !important;
 }
 .btn-outline-primary:hover {
-    background-color: #4f46e5 !important;
+    background-color: var(--color-purple) !important;
     color: #ffffff !important;
 }
 body.dark-mode .btn-outline-primary {
-    color: #818cf8 !important;
-    border-color: #6366f1 !important;
+    color: var(--color-purple-light) !important;
+    border-color: var(--color-purple) !important;
 }
 body.dark-mode .btn-outline-primary:hover {
-    background-color: #4f46e5 !important;
+    background-color: var(--color-purple) !important;
     color: #ffffff !important;
-    border-color: #4f46e5 !important;
+    border-color: var(--color-purple) !important;
 }
 
 /* ---- Radar polar bg dark mode fix (Plotly inline style override) ---- */
@@ -2849,14 +2895,14 @@ body.dark-mode .main-grids {
 }
 
 body.dark-mode .nav-item.active-nav {
-    background: linear-gradient(90deg, rgba(0,245,255,0.12) 0%, rgba(168,85,247,0.12) 100%) !important;
-    border-left: 3px solid var(--color-cyan) !important;
-    color: var(--color-cyan) !important;
+    background: linear-gradient(90deg, rgba(108,106,249,0.15) 0%, rgba(81,180,175,0.1) 100%) !important;
+    border-left: 3px solid var(--color-purple) !important;
+    color: var(--color-purple) !important;
     animation: activeNavPulse 3s infinite ease-in-out;
 }
 body.dark-mode .nav-item.active-nav span,
 body.dark-mode .nav-item.active-nav a {
-    color: var(--color-cyan) !important;
+    color: var(--color-purple) !important;
 }
 
 /* --- Sidebar nav hover --- */
@@ -3108,4 +3154,554 @@ body.dark-mode .admin-preference-card p {
     color: #6B7280 !important;
 }
 
+/* ============================================================
+   NEW DASHBOARD REDESIGN — Screenshot Match
+   ============================================================ */
+
+/* ── Nav Chips ── */
+.nav-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 12px;
+    border-radius: 20px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    font-size: 12px;
+    font-weight: 500;
+    color: #4B5563;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+    user-select: none;
+}
+
+body.dark-mode .nav-chip {
+    background: rgba(255,255,255,0.06);
+    border-color: rgba(255,255,255,0.1);
+    color: #9CA3AF;
+}
+
+/* ── Nav Icon Buttons ── */
+.nav-icon-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    flex-shrink: 0;
+}
+
+.nav-icon-btn:hover {
+    background: #f1f5f9 !important;
+    color: #1e293b !important;
+}
+
+body.dark-mode .nav-icon-btn:hover {
+    background: rgba(255,255,255,0.1) !important;
+    color: #e2e8f0 !important;
+}
+
+/* ── Stat Cards (Row 1) ── */
+.dash-stat-card {
+    background: #ffffff;
+    border-radius: 12px;
+    border: 1px solid #e2e8f0;
+    border-top: 3px solid #3B82F6; /* overridden per card via inline style */
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+    transition: box-shadow 0.2s ease;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.dash-stat-card:hover {
+    box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+}
+
+.dash-stat-top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.dash-stat-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.dash-stat-icon .material-symbols-rounded {
+    font-size: 20px !important;
+    color: #ffffff !important;
+}
+
+.dash-stat-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: #6B7280;
+    line-height: 1.3;
+}
+
+.dash-stat-body {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 8px;
+}
+
+.dash-stat-value {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    margin-bottom: 4px;
+}
+
+.dash-stat-number {
+    font-size: 26px;
+    font-weight: 800;
+    color: #1a1a2e;
+    letter-spacing: -0.5px;
+    line-height: 1;
+}
+
+.dash-stat-unit {
+    font-size: 13px;
+    font-weight: 500;
+    color: #9CA3AF;
+}
+
+.dash-stat-change {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.dash-stat-change.up {
+    color: #10b981;
+}
+
+.dash-stat-change.down {
+    color: #ef4444;
+}
+
+/* Dark mode stat card */
+body.dark-mode .dash-stat-card {
+    background: var(--card-bg);
+    border-color: var(--card-border);
+}
+
+body.dark-mode .dash-stat-number {
+    color: #ffffff;
+}
+
+body.dark-mode .dash-stat-label {
+    color: #9CA3AF;
+}
+
+/* ── Chart Card (Row 2 Left) ── */
+.dash-chart-card {
+    background: #ffffff;
+    border-radius: 12px;
+    border: 1px solid #e2e8f0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+    min-width: 0;
+    min-height: 0;
+}
+
+.dash-chart-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px 20px 12px;
+    flex-shrink: 0;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.dash-chart-body {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    position: relative;
+}
+
+body.dark-mode .dash-chart-card {
+    background: var(--card-bg);
+    border-color: var(--card-border);
+}
+
+body.dark-mode .dash-chart-header {
+    border-bottom-color: var(--card-border);
+}
+
+/* ── Energy Detail Card (Row 2 Right) ── */
+.dash-energy-detail {
+    background: #ffffff;
+    border-radius: 12px;
+    border: 1px solid #e2e8f0;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+body.dark-mode .dash-energy-detail {
+    background: var(--card-bg);
+    border-color: var(--card-border);
+}
+
+/* Progress bar */
+.dash-progress-track {
+    width: 100%;
+    height: 10px;
+    background: #e2e8f0;
+    border-radius: 100px;
+    overflow: hidden;
+}
+
+.dash-progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #6C6AF9 0%, #0EA5E9 50%, #51B4AF 100%);
+    border-radius: 100px;
+    transition: width 0.8s ease;
+    min-width: 8px;
+}
+
+body.dark-mode .dash-progress-track {
+    background: rgba(255,255,255,0.08);
+}
+
+/* Energy rows */
+.dash-energy-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 0;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.dash-energy-row-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.dash-energy-row-label {
+    font-size: 13px;
+    color: #6B7280;
+    font-weight: 500;
+}
+
+.dash-energy-row-value {
+    font-size: 14px;
+    font-weight: 700;
+    color: #1a1a2e;
+}
+
+.dash-energy-row-unit {
+    font-size: 11px;
+    color: #9CA3AF;
+    font-weight: 500;
+}
+
+body.dark-mode .dash-energy-row {
+    border-bottom-color: rgba(255,255,255,0.06);
+}
+
+body.dark-mode .dash-energy-row-label {
+    color: #9CA3AF;
+}
+
+body.dark-mode .dash-energy-row-value {
+    color: #ffffff;
+}
+
+/* ── Power Factor Card (Row 3 Left) ── */
+.dash-pf-card {
+    background: #ffffff;
+    border-radius: 12px;
+    border: 1px solid #e2e8f0;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+body.dark-mode .dash-pf-card {
+    background: var(--card-bg);
+    border-color: var(--card-border);
+}
+
+/* ── Meter Select Card (Row 3 Center) ── */
+.dash-meter-select-card {
+    background: #ffffff;
+    border-radius: 12px;
+    border: 1px solid #e2e8f0;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+body.dark-mode .dash-meter-select-card {
+    background: var(--card-bg);
+    border-color: var(--card-border);
+}
+
+/* ── Meter List Card (Row 3 Right) ── */
+.dash-meter-list-card {
+    background: #ffffff;
+    border-radius: 12px;
+    border: 1px solid #e2e8f0;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+body.dark-mode .dash-meter-list-card {
+    background: var(--card-bg);
+    border-color: var(--card-border);
+}
+
+.dash-meter-list-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 0;
+    border-bottom: 1px solid #f8fafc;
+    gap: 8px;
+}
+
+.dash-meter-list-item:last-child {
+    border-bottom: none;
+}
+
+body.dark-mode .dash-meter-list-item {
+    border-bottom-color: rgba(255,255,255,0.04);
+}
+
+/* ============================================================
+   BRAND PALETTE POLISH — Absolute Energy Dashboard
+   Colors: Purple #6C6AF9 | Blue #0EA5E9 | Teal #51B4AF | Green #88BD2F
+   ============================================================ */
+
+/* === Light Mode: Page & Card Foundations === */
+body:not(.dark-mode) {
+    background-color: #f0f2f8;
+}
+
+body:not(.dark-mode) .dash-stat-card,
+body:not(.dark-mode) .dash-chart-card,
+body:not(.dark-mode) .dash-energy-detail,
+body:not(.dark-mode) .dash-pf-card,
+body:not(.dark-mode) .dash-meter-select-card,
+body:not(.dark-mode) .dash-meter-list-card {
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    box-shadow: 0 2px 8px rgba(108,106,249,0.05), 0 1px 3px rgba(0,0,0,0.04);
+}
+
+/* === Dashboard header title in light mode === */
+body:not(.dark-mode) .dashboard-title,
+body:not(.dark-mode) .nav-greetings h2 {
+    color: #1a1a2e;
+}
+
+/* === Sidebar: light mode stays dark (as in reference image) === */
+.sidebar {
+    background-color: #0f172a;
+}
+
+/* === Wave divider: brand gradient === */
+.wave-divider {
+    width: 100%;
+    height: 2px;
+    background: linear-gradient(90deg, #6C6AF9 0%, #0EA5E9 40%, #51B4AF 70%, #88BD2F 100%);
+    border-radius: 2px;
+    margin: 0;
+    opacity: 0.8;
+}
+
+/* === Nav chip in light mode: crisp white with subtle brand accent === */
+body:not(.dark-mode) .nav-chip {
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    color: #374151;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+}
+
+/* === Light mode stat card top border colors via CSS variables === */
+body:not(.dark-mode) .dash-stat-card:hover {
+    box-shadow: 0 6px 20px rgba(108,106,249,0.1), 0 2px 6px rgba(0,0,0,0.06);
+    transform: translateY(-1px);
+    transition: all 0.2s ease;
+}
+
+/* === Chart card border subtle brand tint === */
+body:not(.dark-mode) .dash-chart-card {
+    border-color: #e5e7eb;
+}
+body:not(.dark-mode) .dash-chart-header {
+    border-bottom: 1px solid #f1f5f9;
+}
+
+/* === Energy detail progress bar: brand gradient === */
+.dash-progress-fill {
+    background: linear-gradient(90deg, #6C6AF9 0%, #0EA5E9 50%, #51B4AF 80%, #88BD2F 100%);
+}
+
+/* === Dark mode progress bar track === */
+body.dark-mode .dash-progress-track {
+    background: rgba(255,255,255,0.07);
+}
+
+/* === Power Factor gradient: brand colors === */
+
+/* === Dark mode: sidebar active nav animation uses brand purple === */
+@keyframes activeNavPulse {
+    0% { box-shadow: 0 0 14px rgba(108,106,249,0.15), inset 0 0 8px rgba(108,106,249,0.04); }
+    50% { box-shadow: 0 0 22px rgba(108,106,249,0.28), inset 0 0 12px rgba(108,106,249,0.08); }
+    100% { box-shadow: 0 0 14px rgba(108,106,249,0.15), inset 0 0 8px rgba(108,106,249,0.04); }
+}
+
+/* === Dark mode active nav item === */
+body.dark-mode .nav-item.active-nav {
+    background: linear-gradient(90deg, rgba(108,106,249,0.15) 0%, rgba(81,180,175,0.08) 100%) !important;
+    border-left: 3px solid var(--color-purple) !important;
+    color: var(--color-purple-light) !important;
+    animation: activeNavPulse 3s infinite ease-in-out !important;
+}
+body.dark-mode .nav-item.active-nav span,
+body.dark-mode .nav-item.active-nav a {
+    color: var(--color-purple-light) !important;
+}
+
+/* === Light mode active nav: solid brand purple === */
+body:not(.dark-mode) .nav-item.active-nav {
+    background-color: var(--color-purple) !important;
+    color: #ffffff !important;
+    box-shadow: 0 4px 12px rgba(108,106,249,0.35) !important;
+    border-left: none !important;
+}
+body:not(.dark-mode) .nav-item.active-nav span,
+body:not(.dark-mode) .nav-item.active-nav a {
+    color: #ffffff !important;
+}
+
+/* === Dark mode main grids bg === */
+body.dark-mode .main-grids {
+    background: transparent;
+}
+body.dark-mode main {
+    background: transparent;
+}
+
+/* === Form controls focus: brand purple ring === */
+.form-control:focus,
+.form-select:focus,
+input:focus,
+select:focus,
+textarea:focus {
+    border-color: var(--color-purple) !important;
+    box-shadow: 0 0 0 3px rgba(108,106,249,0.18) !important;
+    outline: none;
+}
+
+/* === Select dropdown (meter list): brand focus === */
+select:focus {
+    border-color: var(--color-purple) !important;
+    box-shadow: 0 0 0 3px rgba(108,106,249,0.15) !important;
+}
+
+/* === Plotly dark mode button hover: brand purple === */
+body.dark-mode .js-plotly-plot .plotly .modebar-btn:hover {
+    background: rgba(108,106,249,0.15) !important;
+    border-color: var(--color-purple) !important;
+}
+body.dark-mode .js-plotly-plot .plotly .modebar-btn:hover path {
+    fill: var(--color-purple) !important;
+}
+body.dark-mode .js-plotly-plot .plotly .modebar-btn.active {
+    background: rgba(108,106,249,0.2) !important;
+    border-color: var(--color-purple) !important;
+}
+
+/* === Dark mode control chips: brand purple hover === */
+body.dark-mode .control-chip:hover {
+    background: rgba(108,106,249,0.12) !important;
+    border-color: var(--color-purple) !important;
+    color: var(--color-purple-light) !important;
+}
+
+/* === Page-link active: brand purple === */
+.page-item.active .page-link {
+    background-color: var(--color-purple) !important;
+    border-color: var(--color-purple) !important;
+}
+
+/* === react-select focused: brand purple === */
+[class*="__control--is-focused"] {
+    border-color: var(--color-purple) !important;
+    box-shadow: 0 0 0 1px var(--color-purple) !important;
+}
+[class*="__option--is-selected"] {
+    background-color: var(--color-purple) !important;
+}
+
+/* === Dark mode card bg upgrade === */
+body.dark-mode .dash-stat-card,
+body.dark-mode .dash-chart-card,
+body.dark-mode .dash-energy-detail,
+body.dark-mode .dash-pf-card,
+body.dark-mode .dash-meter-select-card,
+body.dark-mode .dash-meter-list-card {
+    background: var(--card-bg) !important;
+    border-color: var(--card-border) !important;
+    box-shadow: none !important;
+}
+
+/* === Sidebar dark mode: clean dark with brand border === */
+body.dark-mode .sidebar {
+    background-color: var(--sidebar-bg) !important;
+    border-right: 1px solid var(--card-border) !important;
+    border: 1px solid rgba(108,106,249,0.08) !important;
+}
+
+/* === Minor: existing telemetry badge dark mode use brand green === */
+body.dark-mode .badge-normal,
+body.dark-mode .badge-excellent {
+    color: var(--color-green) !important;
+    border: 1px solid rgba(136,189,47,0.4) !important;
+}
 

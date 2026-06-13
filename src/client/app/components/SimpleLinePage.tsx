@@ -33,9 +33,14 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 	const isDarkMode = theme === 'dark';
 	const { settings, isLoaded } = useDashboardSettings();
 
-	const chartColors = React.useMemo(() => isDarkMode
-		? ['#0982D0', '#88BC31', '#393282', '#F59E0B', '#EF4444', '#8B5CF6']
-		: ['#0982D0', '#88BC31', '#393282', '#F59E0B', '#EF4444', '#8B5CF6'], [isDarkMode]);
+	const chartColors = React.useMemo(() => [
+		'#6C6AF9', // purple
+		'#0EA5E9', // blue
+		'#51B4AF', // teal
+		'#88BD2F', // green
+		'#9291f7', // purple light
+		'#38bdf8'  // blue light
+	], []);
 	const [rawData, setRawData] = React.useState<{ meter: any, readings: any[] }[]>([]);
 	const [hoveredTraceIndex, setHoveredTraceIndex] = React.useState<number | null>(null);
 
@@ -159,12 +164,23 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 				}
 			});
 
+			const color = chartColors[i % chartColors.length];
+			const hexToRgba = (hex: string, alpha = 0.12) => {
+				const cleanHex = hex.replace('#', '');
+				const r = parseInt(cleanHex.substring(0, 2), 16);
+				const g = parseInt(cleanHex.substring(2, 4), 16);
+				const b = parseInt(cleanHex.substring(4, 6), 16);
+				return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+			};
+
 			return {
 				x, y,
 				type: 'scatter',
 				mode: 'lines',
 				connectgaps: false,
-				line: { shape: 'spline', smoothing: 1, width: 2, color: chartColors[i % chartColors.length] },
+				line: { shape: 'spline', smoothing: 1, width: 2, color: color },
+				fill: 'tozeroy',
+				fillcolor: hexToRgba(color, 0.12),
 				name: meter.name
 			} as any;
 		}).filter(t => (t.x as any[]).length > 0);
