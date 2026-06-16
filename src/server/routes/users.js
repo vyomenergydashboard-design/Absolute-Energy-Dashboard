@@ -138,6 +138,15 @@ router.post('/create', adminAuthMiddleware('create a user.'), async (req, res) =
 		try {
 			const { username, password, role, note, image, email, mobileNo } = req.body;
 			const conn = getConnection();
+
+			// Enforce a hard limit of 2 non-admin users
+			const MAX_NON_ADMIN_USERS = 2;
+			const allUsers = await User.getAll(conn);
+			const nonAdminCount = allUsers.filter(u => u.role !== 'admin').length;
+			if (nonAdminCount >= MAX_NON_ADMIN_USERS) {
+				return res.status(403).json({ message: `User limit reached. A maximum of ${MAX_NON_ADMIN_USERS} non-admin users are allowed.` });
+			}
+
 			// Check if user already exists
 			const currentUser = await User.getByUsername(username, conn);
 			if (currentUser !== null) {

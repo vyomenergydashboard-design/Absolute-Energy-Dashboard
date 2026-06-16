@@ -43,6 +43,14 @@ router.post('/signup', async (req, res) => {
 			return res.status(400).json({ message: 'User already exists.' });
 		}
 
+		// Enforce a hard limit of 2 non-admin users
+		const MAX_NON_ADMIN_USERS = 2;
+		const allUsers = await User.getAll(conn);
+		const nonAdminCount = allUsers.filter(u => u.role !== 'admin').length;
+		if (nonAdminCount >= MAX_NON_ADMIN_USERS) {
+			return res.status(403).json({ message: `Registration limit reached. A maximum of ${MAX_NON_ADMIN_USERS} non-admin users are allowed.` });
+		}
+
 		const hashedPassword = await bcrypt.hash(password, 10);
 		
 		// Default role 'export'
