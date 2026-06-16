@@ -412,7 +412,7 @@ export default function ReportsPage() {
 			// --- STEP 3: Add them → ED Base ---
 			const edBase = industrialCharges + totalWheeling + totalFAC + netTOD + totalTaxableDemand;
 
-			// --- STEP 4: Apply ED Rate (e.g., 7.5%) ---
+			// --- STEP 4: Apply ED Rate on full taxable base (Energy + Wheeling + FAC + TOD + Demand) ---
 			const totalElectricityDuty = edBase * (electricityDutyPct / 100);
 
 			// --- STEP 5: Final Adjustments (Other charges, Tax on Sale, Penalty) ---

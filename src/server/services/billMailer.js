@@ -251,6 +251,13 @@ function calculateTOD(
 	const rateConfig = getRateForTimestamp(startTs, rateHistory);
 	const todRates = rateConfig?.todRates;
 	const energyRate = rateConfig ? rateConfig.energyRate : 7.76;
+	const wheelingRate = rateConfig ? rateConfig.wheelingRate : 1.39;
+	const facRate = rateConfig ? rateConfig.facRate : 0.30;
+	const electricityDutyPct = rateConfig ? rateConfig.electricityDuty : 7.5;
+	const taxOnSaleRate = rateConfig ? rateConfig.taxOnSale : 0.29;
+	const currentContractDemand = rateConfig?.contractDemand || 100;
+	const currentDemandChargeRate = rateConfig?.demandChargeRate || 400;
+	const currentBilledDemand = rateConfig?.billedDemand ?? 8;
 
 	const startLocal = new Date(`${startDate}T00:00:00+05:30`);
 	const endLocal = new Date(`${endDate}T00:00:00+05:30`);
@@ -307,6 +314,7 @@ function calculateTOD(
 		currentDate = new Date(currentDate.getTime() + 24 * 3600 * 1000);
 	}
 
+	let totalUnits = 0;
 	TOD_ZONES.forEach(z => {
 		const data = bucketMap[z.name];
 
@@ -323,9 +331,116 @@ function calculateTOD(
 		data.baseCharges = units * energyRate;
 		data.todCharges = units * dynamicTodRate;
 		data.totalCharges = data.baseCharges + data.todCharges;
+
+		totalUnits += data.kwh; // always kwh for totalUnits, matches ReportsPage
 	});
 
-	return { bucketMap };
+	return {
+		bucketMap,
+		totalUnits,
+		energyRate,
+		wheeling: wheelingRate,
+		facRate,
+		electicityDutyPct: electricityDutyPct,
+		taxOnSaleRate,
+		currentContractDemand,
+		currentDemandChargeRate,
+		currentBilledDemand,
+		todRates
+	};
+}
+
+async function detectMetersForSource(sourceId) {
+	const db = getConnection();
+	const meters = await db.any('SELECT id, identifier FROM meters WHERE mqtt_source_id = $1', [sourceId]);
+	let kwhId = null;
+	let kvahId = null;
+	let kwId = null;
+	let kvaId = null;
+
+	// Find kwh meter
+	const kwhCandidates = meters.filter(m => 
+		/active_eng_del_p_rec/i.test(m.identifier) || 
+		/active_eng_del/i.test(m.identifier) || 
+		/kwh/i.test(m.identifier)
+	);
+	if (kwhCandidates.length > 0) {
+		kwhCandidates.sort((a, b) => {
+			const rank = (ident) => {
+				if (/active_eng_del_p_rec/i.test(ident)) return 1;
+				if (/active_eng_del/i.test(ident)) return 2;
+				return 3;
+			};
+			return rank(a.identifier) - rank(b.identifier);
+		});
+		kwhId = kwhCandidates[0].id;
+	}
+
+	// Find kvah meter
+	const kvahCandidates = meters.filter(m => 
+		/apparent_eng_del_p_rec/i.test(m.identifier) || 
+		/apparent_eng_del_p_re/i.test(m.identifier) || 
+		/apparent_eng_del/i.test(m.identifier) || 
+		/kvah/i.test(m.identifier)
+	);
+	if (kvahCandidates.length > 0) {
+		kvahCandidates.sort((a, b) => {
+			const rank = (ident) => {
+				if (/apparent_eng_del_p_rec/i.test(ident)) return 1;
+				if (/apparent_eng_del_p_re/i.test(ident)) return 2;
+				if (/apparent_eng_del/i.test(ident)) return 3;
+				return 4;
+			};
+			return rank(a.identifier) - rank(b.identifier);
+		});
+		kvahId = kvahCandidates[0].id;
+	}
+
+	// Find kw meter
+	const kwCandidates = meters.filter(m => 
+		/peak_demand_kw/i.test(m.identifier) || 
+		/max_active_power/i.test(m.identifier) || 
+		/active_power_total/i.test(m.identifier) || 
+		/total_kw/i.test(m.identifier) || 
+		/kw/i.test(m.identifier)
+	);
+	if (kwCandidates.length > 0) {
+		kwCandidates.sort((a, b) => {
+			const rank = (ident) => {
+				if (/peak_demand_kw/i.test(ident)) return 1;
+				if (/max_active_power/i.test(ident)) return 2;
+				if (/active_power_total/i.test(ident)) return 3;
+				if (/total_kw/i.test(ident)) return 4;
+				return 5;
+			};
+			return rank(a.identifier) - rank(b.identifier);
+		});
+		kwId = kwCandidates[0].id;
+	}
+
+	// Find kva meter
+	const kvaCandidates = meters.filter(m => 
+		/peak_demand_kva/i.test(m.identifier) || 
+		/max_apparent_power/i.test(m.identifier) || 
+		/apparent_power_total/i.test(m.identifier) || 
+		/total_kva/i.test(m.identifier) || 
+		/kva/i.test(m.identifier)
+	);
+	if (kvaCandidates.length > 0) {
+		kvaCandidates.sort((a, b) => {
+			const rank = (ident) => {
+				if (/peak_demand_kva/i.test(ident)) return 1;
+				if (/max_apparent_power/i.test(ident)) return 2;
+				if (/apparent_power_total/i.test(ident)) return 3;
+				if (/total_kva/i.test(ident)) return 4;
+				return 5;
+			};
+			return rank(a.identifier) - rank(b.identifier);
+		});
+		kvaId = kvaCandidates[0].id;
+	}
+
+	return { kwhId, kvahId, kwId, kvaId };
 }
 
 async function sendMonthlyBill(reportId = null, sourceId = null) {
@@ -468,49 +583,97 @@ async function sendMonthlyBill(reportId = null, sourceId = null) {
 				reportPeriodName = lastMonth.toLocaleString('default', { month: 'long', year: 'numeric' });
 			}
 
-			const reportMeterId = settings.reportMeterId || 16;
+			let reportMeterId = settings.reportMeterId || 16;
 			let kvahMeterId = reportMeterId;
 			let kwMeterId = settings.reportKwMeterId || null;
 			let kvaMeterId = settings.reportKvaMeterId || null;
 
-			const mainMeter = await db.oneOrNone('SELECT identifier FROM meters WHERE id = $1', [reportMeterId]);
-			if (mainMeter && mainMeter.identifier) {
-				const basePathMatch = mainMeter.identifier.match(/^(.*\/)/);
-				const basePath = basePathMatch ? basePathMatch[1] : mainMeter.identifier.replace(/kwh.*$/i, '');
+			if (sourceId !== null) {
+				let resolvedKwhId = null;
+				let resolvedKvahId = null;
+				let resolvedKwId = null;
+				let resolvedKvaId = null;
 
-				if (settings.reportKvahMeterId) {
-					kvahMeterId = settings.reportKvahMeterId;
+				// 1. Try resolving from customDashboardDevices first
+				// Find the device whose mqttSourceId matches the current sourceId
+				if (settings.customDashboardDevices && Array.isArray(settings.customDashboardDevices) && settings.customDashboardDevices.length > 0) {
+					const numericSourceId = parseInt(sourceId, 10);
+					const dev = settings.customDashboardDevices.find(
+						d => parseInt(d.mqttSourceId, 10) === numericSourceId
+					) || settings.customDashboardDevices[0];
+					resolvedKwhId = dev.totalKwhMeterId || null;
+					resolvedKvahId = dev.totalKvahMeterId || null;
+					resolvedKwId = dev.peakDemandMeterId || null;
+					resolvedKvaId = dev.peakDemandMeterId || null;
+					log.info(`[BillMailer] Resolved device for source ${sourceId}: kwhId=${resolvedKwhId}, kvahId=${resolvedKvahId}, kwId=${resolvedKwId}, kvaId=${resolvedKvaId}`);
+				}
+
+				// 2. Validate if the resolved KWh meter belongs to the sourceId
+				let isSourceValid = false;
+				if (resolvedKwhId) {
+					const meterRow = await db.oneOrNone('SELECT mqtt_source_id FROM meters WHERE id = $1', [resolvedKwhId]);
+					if (meterRow && parseInt(meterRow.mqtt_source_id, 10) === parseInt(sourceId, 10)) {
+						isSourceValid = true;
+					}
+				}
+
+				// 3. Apply resolved IDs if valid, otherwise perform in-memory auto-detection
+				if (isSourceValid) {
+					reportMeterId = resolvedKwhId;
+					if (resolvedKvahId) kvahMeterId = resolvedKvahId;
+					if (resolvedKwId) kwMeterId = resolvedKwId;
+					if (resolvedKvaId) kvaMeterId = resolvedKvaId;
 				} else {
-					const kvahRow = await db.oneOrNone(`
-						SELECT id FROM meters 
-						WHERE identifier ILIKE $1 
-						AND id != $2 
-						AND identifier ILIKE '%kvah%' 
-						LIMIT 1
-					`, [basePath + '%', reportMeterId]);
-					if (kvahRow) kvahMeterId = kvahRow.id;
+					log.info(`[BillMailer] Settings meter IDs for source ${sourceId} are invalid or belong to another source. Auto-detecting meters...`);
+					const detected = await detectMetersForSource(sourceId);
+					if (detected.kwhId) reportMeterId = detected.kwhId;
+					if (detected.kvahId) kvahMeterId = detected.kvahId;
+					if (detected.kwId) kwMeterId = detected.kwId;
+					if (detected.kvaId) kvaMeterId = detected.kvaId;
 				}
 
-				if (!kwMeterId) {
-					const kwRow = await db.oneOrNone(`
-						SELECT id FROM meters 
-						WHERE identifier ILIKE $1 
-						AND id != $2 
-						AND (identifier ILIKE '%md_kw%' OR identifier ILIKE '%kw_md%' OR identifier ILIKE '%kw%')
-						LIMIT 1
-					`, [basePath + '%', reportMeterId]);
-					if (kwRow) kwMeterId = kwRow.id;
-				}
+				if (!kvahMeterId) kvahMeterId = reportMeterId;
+			} else {
+				// Legacy/Global fallback (sourceId === null)
+				const mainMeter = await db.oneOrNone('SELECT identifier FROM meters WHERE id = $1', [reportMeterId]);
+				if (mainMeter && mainMeter.identifier) {
+					const basePathMatch = mainMeter.identifier.match(/^(.*\/)/);
+					const basePath = basePathMatch ? basePathMatch[1] : mainMeter.identifier.replace(/kwh.*$/i, '');
 
-				if (!kvaMeterId) {
-					const kvaRow = await db.oneOrNone(`
-						SELECT id FROM meters 
-						WHERE identifier ILIKE $1 
-						AND id != $2 
-						AND (identifier ILIKE '%md_kva%' OR identifier ILIKE '%kva_md%' OR identifier ILIKE '%kva%')
-						LIMIT 1
-					`, [basePath + '%', reportMeterId]);
-					if (kvaRow) kvaMeterId = kvaRow.id;
+					if (settings.reportKvahMeterId) {
+						kvahMeterId = settings.reportKvahMeterId;
+					} else {
+						const kvahRow = await db.oneOrNone(`
+							SELECT id FROM meters 
+							WHERE identifier ILIKE $1 
+							AND id != $2 
+							AND identifier ILIKE '%kvah%' 
+							LIMIT 1
+						`, [basePath + '%', reportMeterId]);
+						if (kvahRow) kvahMeterId = kvahRow.id;
+					}
+
+					if (!kwMeterId) {
+						const kwRow = await db.oneOrNone(`
+							SELECT id FROM meters 
+							WHERE identifier ILIKE $1 
+							AND id != $2 
+							AND (identifier ILIKE '%md_kw%' OR identifier ILIKE '%kw_md%' OR identifier ILIKE '%kw%')
+							LIMIT 1
+						`, [basePath + '%', reportMeterId]);
+						if (kwRow) kwMeterId = kwRow.id;
+					}
+
+					if (!kvaMeterId) {
+						const kvaRow = await db.oneOrNone(`
+							SELECT id FROM meters 
+							WHERE identifier ILIKE $1 
+							AND id != $2 
+							AND (identifier ILIKE '%md_kva%' OR identifier ILIKE '%kva_md%' OR identifier ILIKE '%kva%')
+							LIMIT 1
+						`, [basePath + '%', reportMeterId]);
+						if (kvaRow) kvaMeterId = kvaRow.id;
+					}
 				}
 			}
 
@@ -538,12 +701,14 @@ async function sendMonthlyBill(reportId = null, sourceId = null) {
 				ORDER BY start_timestamp ASC
 			`, [kvahMeterId, queryFrom, queryTo]);
 
-			// Preprocess readings exactly like ReportsPage.tsx
+			// Preprocess readings — filter zero-readings, convert timestamps
 			const makeClean = (dRaw) => dRaw
 				.filter(dp => Number(dp.reading) > 0)
 				.map(dp => ({
 					reading: Number(dp.reading),
-					startTimestamp: dp.start_timestamp.valueOf()
+					// DB timestamps are returned as Moment objects (IST-aware) by pg-promise.
+					// .valueOf() / getTime() already gives correct UTC milliseconds — no offset needed.
+					startTimestamp: new Date(dp.start_timestamp).getTime()
 				}));
 
 			const cleanTodMeterData = makeClean(kwhRaw);
@@ -552,17 +717,30 @@ async function sendMonthlyBill(reportId = null, sourceId = null) {
 			const rangeStartTs = new Date(`${startDate}T00:00:00+05:30`).getTime();
 			const rangeEndTs = new Date(`${endDate}T23:59:59.999+05:30`).getTime();
 
-			const startKwhReading = getInterpolatedReading(cleanTodMeterData, rangeStartTs)?.reading || 0;
-			const endKwhReading = getInterpolatedReading(cleanTodMeterData, rangeEndTs)?.reading || 0;
+			// Match ReportsPage fallback: use first/last reading if interpolation fails
+			const startKwhReading = getInterpolatedReading(cleanTodMeterData, rangeStartTs)?.reading || cleanTodMeterData[0]?.reading || 0;
+			const endKwhReading = getInterpolatedReading(cleanTodMeterData, rangeEndTs)?.reading || cleanTodMeterData[cleanTodMeterData.length - 1]?.reading || 0;
 			const fetchedKwh = startKwhReading && endKwhReading ? (endKwhReading - startKwhReading) : 0;
 
-			const startKvahReading = getInterpolatedReading(cleanTodKvahData, rangeStartTs)?.reading || 0;
-			const endKvahReading = getInterpolatedReading(cleanTodKvahData, rangeEndTs)?.reading || 0;
+			const startKvahReading = getInterpolatedReading(cleanTodKvahData, rangeStartTs)?.reading || cleanTodKvahData[0]?.reading || 0;
+			const endKvahReading = getInterpolatedReading(cleanTodKvahData, rangeEndTs)?.reading || cleanTodKvahData[cleanTodKvahData.length - 1]?.reading || 0;
 			const fetchedKvah = startKvahReading && endKvahReading ? (endKvahReading - startKvahReading) : 0;
 
 			const useKvah = fetchedKvah > 0;
 
-			const { bucketMap } = calculateTOD(
+			// calculateTOD now returns all rate config values (matches ReportsPage)
+			const {
+				bucketMap,
+				totalUnits,
+				energyRate,
+				wheeling: wheelingRate,
+				facRate,
+				electicityDutyPct: electricityDutyPct,
+				taxOnSaleRate,
+				currentContractDemand,
+				currentDemandChargeRate,
+				currentBilledDemand
+			} = calculateTOD(
 				cleanTodMeterData,
 				cleanTodKvahData,
 				startDate,
@@ -571,19 +749,13 @@ async function sendMonthlyBill(reportId = null, sourceId = null) {
 				useKvah
 			);
 
-			let totalUnits = 0;
-			let netTOD = 0;
+			// Aggregate TOD charges — exactly as ReportsPage
+			const netTOD = TOD_ZONES.reduce((sum, z) => sum + bucketMap[z.name].todCharges, 0);
 
-			TOD_ZONES.forEach(z => {
-				const data = bucketMap[z.name];
-				const consumption = useKvah ? data.kvah : data.kwh;
-				totalUnits += consumption;
-				netTOD += data.todCharges;
-			});
+			// billingUnits: kvah preferred over kwh sum (matches ReportsPage line 399)
+			const billingUnits = fetchedKvah > 0 ? fetchedKvah : totalUnits;
 
-			const billingUnits = useKvah ? fetchedKvah : totalUnits;
-
-			// Fetch MD reading
+			// Fetch actual KVA MD — last reading in period (matches ReportsPage kvaData.value)
 			let actualDemand = 12; // default fallback
 			if (kvaMeterId) {
 				const kvaRow = await db.oneOrNone(`
@@ -599,39 +771,33 @@ async function sendMonthlyBill(reportId = null, sourceId = null) {
 				if (kvaRow) actualDemand = Number(kvaRow.reading);
 			}
 
-			// Rates configuration
-			const rateHistory = settings.rateHistory || [];
-			const rateConfig = rateHistory.length > 0 ? rateHistory[0] : null; // Use latest rate
-
-			const energyRate = rateConfig ? (rateConfig.energyRate || 7.76) : 7.76;
-			const wheelingRate = rateConfig ? (rateConfig.wheelingRate || 1.39) : 1.39;
-			const facRate = rateConfig ? (rateConfig.facRate || 0.30) : 0.30;
-			const electricityDutyPct = rateConfig ? (rateConfig.electricityDuty || 7.5) : 7.5;
-			const taxOnSaleRate = rateConfig ? (rateConfig.taxOnSale || 0.29) : 0.29;
-			const demandChargeRate = rateConfig ? (rateConfig.demandChargeRate || 400) : 400;
-			const billedDemand = rateConfig ? (rateConfig.billedDemand ?? 8) : 8;
-			const currentContractDemand = rateConfig ? (rateConfig.contractDemand || 100) : 100;
-
+			// --- STEP 1 & 2: Calculate all charges (exactly as ReportsPage lines 403-422) ---
 			const industrialCharges = billingUnits * energyRate;
 			const totalWheeling = billingUnits * wheelingRate;
 			const totalFAC = billingUnits * facRate;
 
-			const primaryDemandCharge = billedDemand * demandChargeRate;
-			const taxableExcessDemand = actualDemand > currentContractDemand ? (actualDemand - currentContractDemand) * demandChargeRate : 0;
+			// Demand calculation
+			const primaryDemandCharge = currentBilledDemand * currentDemandChargeRate;
+			const taxableExcessDemand = actualDemand > currentContractDemand ? (actualDemand - currentContractDemand) * currentDemandChargeRate : 0;
 			const totalTaxableDemand = primaryDemandCharge + taxableExcessDemand;
 
+			// --- STEP 3: ED Base ---
 			const edBase = industrialCharges + totalWheeling + totalFAC + netTOD + totalTaxableDemand;
+
+			// --- STEP 4: Electricity Duty on full taxable base (Energy + Wheeling + FAC + TOD + Demand) ---
 			const totalElectricityDuty = edBase * (electricityDutyPct / 100);
 
+			// --- STEP 5: Final adjustments ---
 			const totalTaxOnSale = billingUnits * taxOnSaleRate;
 			const powerFactorPenalty = 0;
-			const excessDemandPenaltyPart = actualDemand > currentContractDemand ? (actualDemand - currentContractDemand) * (demandChargeRate * 0.5) : 0;
+			const excessDemandPenaltyPart = actualDemand > currentContractDemand ? (actualDemand - currentContractDemand) * (currentDemandChargeRate * 0.5) : 0;
 			const excessDemandCharges = taxableExcessDemand + excessDemandPenaltyPart;
 
 			const rawGrandTotal = edBase + totalElectricityDuty + totalTaxOnSale + powerFactorPenalty + excessDemandPenaltyPart;
 			const grandTotal = Math.round(rawGrandTotal);
 
-			log.info(`[BillMailer] Calculated TOD automated bill for ${reportPeriodName}: billingUnits=${billingUnits.toFixed(2)}, netTOD=${netTOD.toFixed(2)}, duty=${totalElectricityDuty.toFixed(2)}, grandTotal=${grandTotal}`);
+			log.info(`[BillMailer] Source ${sourceId || 'global'} | ${reportPeriodName}: kWh=${fetchedKwh.toFixed(2)}, kVAh=${fetchedKvah.toFixed(2)}, billingUnits=${billingUnits.toFixed(2)}, netTOD=${netTOD.toFixed(2)}, ED=${totalElectricityDuty.toFixed(2)}, grandTotal=₹${grandTotal}`);
+
 
 			let sourceName = '';
 			if (sourceId !== null) {

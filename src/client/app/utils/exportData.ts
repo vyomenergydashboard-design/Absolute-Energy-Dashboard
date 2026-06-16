@@ -71,8 +71,10 @@ function convertToCSV(readings: LineReading[] | BarReading[], name: string, unit
  * @param fileName A string representing the name of the file.
  */
 function downloadCSV(inputCSV: string, fileName: string) {
+	const blob = new Blob([inputCSV], { type: 'text/csv;charset=utf-8;' });
+	const url = URL.createObjectURL(blob);
 	const element = document.createElement('a');
-	element.setAttribute('href', `data:text/csv;charset=utf-8,${encodeURIComponent(inputCSV)}`);
+	element.setAttribute('href', url);
 	element.setAttribute('download', fileName);
 
 	element.style.display = 'none';
@@ -81,6 +83,7 @@ function downloadCSV(inputCSV: string, fileName: string) {
 	element.click();
 
 	document.body.removeChild(element);
+	setTimeout(() => URL.revokeObjectURL(url), 100);
 }
 
 /**

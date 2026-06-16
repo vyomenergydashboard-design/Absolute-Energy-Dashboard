@@ -978,6 +978,7 @@ function DashboardSettingsSection() {
 												name: newName,
 												totalKwhMeterId: autoKwh,
 												peakDemandMeterId: autoDemand,
+												presentDemandMeterId: autoDemand,
 												powerFactorMeterId: autoPf,
 												energyMeterId: autoKwh,
 												totalKvahMeterId: autoKvah,
@@ -1039,7 +1040,7 @@ function DashboardSettingsSection() {
 										const aKwh = dm2.find(m => { const id=(m.identifier||'').toLowerCase(); return !id.includes('kvah') && (/kwh_import/i.test(id)||/kwh/i.test(id)||/energy_import/i.test(id)); })?.id ?? null;
 										const aDemand = dm2.find(m => { const id=(m.identifier||'').toLowerCase(); return !id.includes('kwh')&&!id.includes('kvah')&&(/(?:[/_])kw(?:[/_]|$)/i.test(id)||/demand/i.test(id)||/active.*power/i.test(id)); })?.id ?? null;
 										const aPf = findM2([/(?:[/_])pf(?:[/_]|$)/i, /power.?factor/i]);
-										nd[index] = { ...nd[index], totalKwhMeterId: aKwh ?? nd[index].totalKwhMeterId, totalKvahMeterId: aKvah ?? nd[index].totalKvahMeterId, peakDemandMeterId: aDemand ?? nd[index].peakDemandMeterId, powerFactorMeterId: aPf ?? nd[index].powerFactorMeterId, energyMeterId: aKwh ?? nd[index].energyMeterId };
+										nd[index] = { ...nd[index], totalKwhMeterId: aKwh ?? nd[index].totalKwhMeterId, totalKvahMeterId: aKvah ?? nd[index].totalKvahMeterId, peakDemandMeterId: aDemand ?? nd[index].peakDemandMeterId, presentDemandMeterId: aDemand ?? nd[index].presentDemandMeterId, powerFactorMeterId: aPf ?? nd[index].powerFactorMeterId, energyMeterId: aKwh ?? nd[index].energyMeterId };
 										updateSettings({ customDashboardDevices: nd }); setSaved(false);
 									}}>Re-detect</Button>
 								</div>
@@ -1073,6 +1074,25 @@ function DashboardSettingsSection() {
 										onChange={v => {
 											const newDevices = [...(settings.customDashboardDevices || [])];
 											newDevices[index] = { ...newDevices[index], peakDemandMeterId: v ? v.value : null };
+											updateSettings({ customDashboardDevices: newDevices });
+											setSaved(false);
+										}}
+										styles={dashboardSelectStyles as any}
+										menuPortalTarget={document.body}
+										menuPosition="fixed"
+										isClearable
+										noOptionsMessage={() => device.name ? `No meters for ${device.name}` : 'Select a device first'}
+									/>
+								</div>
+								<div>
+									<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Present Demand Meter <span style={{ fontStyle: 'italic', color: '#9CA3AF' }}>(auto-detected)</span></Label>
+									<Select<MeterOption, false>
+										placeholder="Select meter..."
+										options={deviceMeterOptions}
+										value={meterOptions.find(o => o.value === device.presentDemandMeterId) || null}
+										onChange={v => {
+											const newDevices = [...(settings.customDashboardDevices || [])];
+											newDevices[index] = { ...newDevices[index], presentDemandMeterId: v ? v.value : null };
 											updateSettings({ customDashboardDevices: newDevices });
 											setSaved(false);
 										}}
@@ -1191,6 +1211,7 @@ function DashboardSettingsSection() {
 							name: '',
 							totalKwhMeterId: null,
 							peakDemandMeterId: null,
+							presentDemandMeterId: null,
 							powerFactorMeterId: null,
 							energyMeterId: null,
 							totalKvahMeterId: null,

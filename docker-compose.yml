@@ -79,10 +79,8 @@ services:
             - /usr/src/app/node_modules
         # Map the default port.
         ports:
-            - "3000:3000" # Should be commented out if you uncomment 80:3000 below.
-            - "9350:9229" # Debug port — enabled for development
-            # For production you might want something like:
-            # - "80:3000"
+            - "3000:3000" # Production port
+            # - "9350:9229" # Debug port — disabled in production
             # and comment out the debug port and 3000:3000 line above
             # Don't bring this up without the DB
         depends_on:

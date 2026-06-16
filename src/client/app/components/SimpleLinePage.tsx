@@ -123,7 +123,7 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 		}
 
 		load();
-		const interval = setInterval(load, 10000); // 10s auto-refresh
+		const interval = setInterval(load, 60000); // 60s auto-refresh (chart data is 15-min MQTT aggregate)
 		return () => clearInterval(interval);
 	}, [allMeters, settings.dashboardMeterIds, selectedDeviceId, settings.customDashboardDevices]);
 

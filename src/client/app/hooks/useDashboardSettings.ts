@@ -31,6 +31,7 @@ export interface CustomDashboardDevice {
 	label?: string; // Display label shown on the dashboard filter card
 	totalKwhMeterId?: number | null;
 	peakDemandMeterId?: number | null;
+	presentDemandMeterId?: number | null;
 	powerFactorMeterId?: number | null;
 	energyMeterId?: number | null;
 	totalKvahMeterId?: number | null;
@@ -67,6 +68,7 @@ export interface DashboardSettings {
 	meterStatusMeterIds: number[];
 	totalKwhMeterIds: number[];
 	currentDemandMeterIds: number[];
+	presentDemandMeterIds: number[];
 	powerFactorMeterIds: number[];
 	defaultAddress?: string;
 	defaultActivity?: string;
@@ -94,6 +96,7 @@ const defaultSettings: DashboardSettings = {
 	meterStatusMeterIds: [],
 	totalKwhMeterIds: [],
 	currentDemandMeterIds: [],
+	presentDemandMeterIds: [],
 	powerFactorMeterIds: [],
 	defaultAddress: '',
 	defaultActivity: '',

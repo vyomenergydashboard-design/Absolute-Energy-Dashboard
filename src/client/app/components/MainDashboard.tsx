@@ -208,13 +208,44 @@ export default function DashboardComponents() {
 	});
 	const [lastDisplayed, setLastDisplayed] = React.useState<string>(new Date().toLocaleTimeString());
 	const [lastSyncSecs, setLastSyncSecs] = React.useState<number>(0);
+	const [refreshKey, setRefreshKey] = React.useState<number>(0);
+	const [isRefreshing, setIsRefreshing] = React.useState<boolean>(false);
 
 	// Sparkline history (last 15 readings)
 	const [kwhHistory, setKwhHistory] = React.useState<number[]>([]);
 	const [kvahHistory, setKvahHistory] = React.useState<number[]>([]);
-	const [demandHistory, setDemandHistory] = React.useState<number[]>([]);
+	const [presentDemandHistory, setPresentDemandHistory] = React.useState<number[]>([]);
+	const [peakDemandHistory, setPeakDemandHistory] = React.useState<number[]>([]);
 	const prevKwhRef = React.useRef<number | null>(null);
 	const prevKvahRef = React.useRef<number | null>(null);
+
+	const handleRefresh = () => {
+		setIsRefreshing(true);
+		setStats({
+			totalKwh: '0.00',
+			totalKvah: '0.00',
+			cumulativeKwh: '0.00',
+			cumulativeKvah: '0.00',
+			presentUnit: '0.00',
+			currentDemand: '0.00',
+			demandTrend: 'up',
+			loadUtil: '0.0',
+			energyBudget: '0.0',
+			powerFactor: '1.000',
+			latestTs: null,
+			monthlyConsumption: '0.00',
+			monthlyConsumptionKwh: '0.00',
+			energyBudgetKwh: 0,
+			energyRate: 0
+		});
+		setKwhHistory([]);
+		setKvahHistory([]);
+		setPresentDemandHistory([]);
+		setPeakDemandHistory([]);
+		prevKwhRef.current = null;
+		prevKvahRef.current = null;
+		setRefreshKey(prev => prev + 1);
+	};
 
 	// Build smooth cubic-bezier SVG path from a data array
 	const buildSparkPath = (data: number[], w = 80, h = 40): string => {
@@ -241,6 +272,7 @@ export default function DashboardComponents() {
 	React.useEffect(() => {
 		if (!isLoaded) return;
 		const fetchStats = async () => {
+			if (document.hidden) return; // Skip fetch when tab is not visible
 			try {
 				const rateHistory = settings.rateHistory ?? [];
 				const activeTariff = rateHistory.length > 0
@@ -255,6 +287,7 @@ export default function DashboardComponents() {
 				const customDevice = settings.customDashboardDevices?.find(d => d.id === selectedDevice);
 				if (customDevice) {
 					if (customDevice.totalKwhMeterId) params.set('meters', String(customDevice.totalKwhMeterId));
+					if (customDevice.presentDemandMeterId) params.set('presentDemandMeters', String(customDevice.presentDemandMeterId));
 					if (customDevice.peakDemandMeterId) params.set('demandMeters', String(customDevice.peakDemandMeterId));
 					if (customDevice.powerFactorMeterId) params.set('powerFactorMeters', String(customDevice.powerFactorMeterId));
 					if (customDevice.energyMeterId) params.set('budgetMeters', String(customDevice.energyMeterId));
@@ -266,6 +299,9 @@ export default function DashboardComponents() {
 				} else {
 					if (settings.totalKwhMeterIds && settings.totalKwhMeterIds.length > 0) {
 						params.set('meters', settings.totalKwhMeterIds.join(','));
+					}
+					if (settings.presentDemandMeterIds && settings.presentDemandMeterIds.length > 0) {
+						params.set('presentDemandMeters', settings.presentDemandMeterIds.join(','));
 					}
 					if (settings.currentDemandMeterIds && settings.currentDemandMeterIds.length > 0) {
 						params.set('demandMeters', settings.currentDemandMeterIds.join(','));
@@ -300,16 +336,40 @@ export default function DashboardComponents() {
 					prevKvahRef.current = kvah;
 					setKwhHistory(prev => [...prev.slice(-14), kwhDelta]);
 					setKvahHistory(prev => [...prev.slice(-14), kvahDelta]);
-					setDemandHistory(prev => [...prev.slice(-14), demand]);
+					
+					if (data.presentDemandHistory) {
+						setPresentDemandHistory(data.presentDemandHistory);
+					} else {
+						setPresentDemandHistory(prev => [...prev.slice(-29), demand]);
+					}
+
+					if (data.demandHistory) {
+						setPeakDemandHistory(data.demandHistory);
+					} else {
+						setPeakDemandHistory(prev => [...prev.slice(-29), demand]);
+					}
 				}
 			} catch (err) {
 				console.error('Error fetching dashboard stats', err);
+			} finally {
+				setIsRefreshing(false);
 			}
 		};
 		fetchStats();
-		const interval = setInterval(fetchStats, 10000);
-		return () => clearInterval(interval);
-	}, [settings, activeSourceId, selectedDevice]);
+		// Poll every 30 s — MQTT data arrives every 15 min, so 10 s was wasteful
+		const interval = setInterval(fetchStats, 30000);
+
+		// Resume polling immediately when the user returns to this tab
+		const onVisibilityChange = () => {
+			if (!document.hidden) fetchStats();
+		};
+		document.addEventListener('visibilitychange', onVisibilityChange);
+
+		return () => {
+			clearInterval(interval);
+			document.removeEventListener('visibilitychange', onVisibilityChange);
+		};
+	}, [settings, activeSourceId, selectedDevice, refreshKey]);
 
 	// Increment sync counter
 	React.useEffect(() => {
@@ -421,7 +481,11 @@ export default function DashboardComponents() {
 		? !!customDevice.totalKwhMeterId
 		: !!selectedDevice);
 
-	const isDemandMapped = selectedDevice && (customDevice
+	const isPresentDemandMapped = selectedDevice && (customDevice
+		? !!customDevice.presentDemandMeterId
+		: !!selectedDevice);
+
+	const isPeakDemandMapped = selectedDevice && (customDevice
 		? !!customDevice.peakDemandMeterId
 		: !!selectedDevice);
 
@@ -458,6 +522,7 @@ export default function DashboardComponents() {
 		? [...rateHistory].sort((a, b) => b.effectiveDate.localeCompare(a.effectiveDate))[0]
 		: null;
 	const contractDemand = activeTariff?.contractDemand ?? 100;
+	const peakDemandVal = peakDemandHistory.length > 0 ? Math.max(...peakDemandHistory) : parseFloat(stats.currentDemand) || 0;
 
 	const budgetKwh = stats.energyBudgetKwh || 0;
 	const usedKwh = parseFloat(stats.monthlyConsumption || '0');
@@ -566,7 +631,7 @@ export default function DashboardComponents() {
 					<div className="dash-stat-body">
 						<div>
 							<div className="dash-stat-value">
-								<span className="dash-stat-number">{isDemandMapped ? stats.currentDemand : '—'}</span>
+								<span className="dash-stat-number">{isPresentDemandMapped ? stats.currentDemand : '—'}</span>
 								<span className="dash-stat-unit">kW</span>
 							</div>
 							<div className="dash-stat-change" style={{ color: textSub, gap: '4px' }}>
@@ -581,8 +646,8 @@ export default function DashboardComponents() {
 									<stop offset="100%" stopColor="#0EA5E9" stopOpacity="0.0" />
 								</linearGradient>
 							</defs>
-							<path d={buildSparkPath(demandHistory, 90, 44) + ' L90,44 L0,44 Z'} fill="url(#grad-demand)" />
-							<path d={buildSparkPath(demandHistory, 90, 44)} fill="none" stroke="#0EA5E9" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+							<path d={buildSparkPath(presentDemandHistory, 90, 44) + ' L90,44 L0,44 Z'} fill="url(#grad-demand)" />
+							<path d={buildSparkPath(presentDemandHistory, 90, 44)} fill="none" stroke="#0EA5E9" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
 						</svg>
 					</div>
 				</div>
@@ -619,41 +684,37 @@ export default function DashboardComponents() {
 					</div>
 				</div>
 
-				{/* Card 4: Energy Utilization (top) */}
+				{/* Card 4: Peak Demand (top) */}
 				<div className="dash-stat-card" style={{ gridArea: 'energy-card', borderTopColor: '#88BD2F' }}>
 					<div className="dash-stat-top">
 						<div className="dash-stat-icon" style={{ background: 'linear-gradient(135deg, #88BD2F, #a3d441)' }}>
-							<span className="material-symbols-rounded">bar_chart</span>
+							<span className="material-symbols-rounded">trending_up</span>
 						</div>
-						<span className="dash-stat-label">Energy Utilization</span>
+						<span className="dash-stat-label">Peak Demand</span>
 					</div>
-					<div className="dash-stat-body" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+					<div className="dash-stat-body">
 						<div>
 							<div className="dash-stat-value" style={{ marginBottom: '4px' }}>
-								<span className="dash-stat-number">{budgetKwh > 0 ? `${utilizationPct.toFixed(0)}%` : '—'}</span>
+								<span className="dash-stat-number">{isPeakDemandMapped ? peakDemandVal.toFixed(2) : '—'}</span>
+								<span className="dash-stat-unit">kW</span>
 							</div>
-							<div className={`dash-stat-change ${utilizationPct >= 80 ? 'down' : 'up'}`}>
-								<span className="material-symbols-rounded" style={{ fontSize: '14px' }}>{utilizationPct >= 80 ? 'trending_down' : 'trending_up'}</span>
-								<span>from budget</span>
+							<div className={`dash-stat-change ${(peakDemandVal / contractDemand) >= 0.8 ? 'down' : 'up'}`}>
+								<span className="material-symbols-rounded" style={{ fontSize: '14px' }}>
+									{(peakDemandVal / contractDemand) >= 0.8 ? 'warning' : 'check_circle'}
+								</span>
+								<span>of Contract Limit</span>
 							</div>
 						</div>
-						<div style={{ width: '45px', height: '45px', position: 'relative', flexShrink: 0 }}>
-							<CircularProgressbar
-								value={budgetKwh > 0 ? Math.min(utilizationPct, 100) : 0}
-								text=""
-								strokeWidth={10}
-								styles={{
-									path: {
-										stroke: '#88BD2F',
-										strokeLinecap: 'round',
-										transition: 'stroke-dashoffset 0.8s ease 0s'
-									},
-									trail: {
-										stroke: isDarkMode ? 'rgba(255, 255, 255, 0.06)' : '#e2e8f0'
-									}
-								}}
-							/>
-						</div>
+						<svg width="90" height="44" viewBox="0 0 90 44" style={{ flexShrink: 0, overflow: 'hidden' }}>
+							<defs>
+								<linearGradient id="grad-peak" x1="0" y1="0" x2="0" y2="1">
+									<stop offset="0%" stopColor="#88BD2F" stopOpacity="0.25" />
+									<stop offset="100%" stopColor="#88BD2F" stopOpacity="0.0" />
+								</linearGradient>
+							</defs>
+							<path d={buildSparkPath(peakDemandHistory, 90, 44) + ' L90,44 L0,44 Z'} fill="url(#grad-peak)" />
+							<path d={buildSparkPath(peakDemandHistory, 90, 44)} fill="none" stroke="#88BD2F" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+						</svg>
 					</div>
 				</div>
 
@@ -931,7 +992,20 @@ export default function DashboardComponents() {
 							<span style={{ fontSize: '12px', color: '#10B981', fontWeight: 600 }}>Live</span>
 						</div>
 						<span style={{ fontSize: '12px', color: textSub }}>Last Update: {syncLabel}</span>
-						<span className="material-symbols-rounded" style={{ fontSize: '14px', color: textSub, marginLeft: 'auto', cursor: 'pointer' }}>refresh</span>
+						<button
+							className="dashboard-refresh-btn"
+							onClick={handleRefresh}
+							disabled={isRefreshing}
+							title="Refresh data"
+							style={{ marginLeft: 'auto' }}
+						>
+							<span
+								className={`material-symbols-rounded ${isRefreshing ? 'spinning' : ''}`}
+								style={{ fontSize: '16px', display: 'block' }}
+							>
+								refresh
+							</span>
+						</button>
 					</div>
 				</div>
 
@@ -948,7 +1022,7 @@ export default function DashboardComponents() {
 						{displayMeters.length === 0 ? (
 							<p style={{ color: textSub, fontSize: '13px', textAlign: 'center', marginTop: '20px' }}>No meters found.</p>
 						) : (
-							displayMeters.slice(0, 8).map((meter, index) => {
+							displayMeters.map((meter, index) => {
 								const color = METER_COLORS[index % METER_COLORS.length];
 								const name = (meter.name && meter.name !== meter.identifier)
 									? meter.name

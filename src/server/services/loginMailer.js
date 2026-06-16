@@ -6,6 +6,7 @@
 const nodemailer = require('nodemailer');
 const config = require('../config');
 const { log } = require('../log');
+const moment = require('moment-timezone');
 
 /**
  * Send a login-alert email.
@@ -45,12 +46,7 @@ async function sendLoginNotification(username, role, ip, timestamp) {
 		return;
 	}
 
-	const formattedTime = timestamp.toLocaleString('en-IN', {
-		timeZone: 'Asia/Kolkata',
-		hour12: true,
-		year: 'numeric', month: 'short', day: '2-digit',
-		hour: '2-digit', minute: '2-digit', second: '2-digit'
-	});
+	const formattedTime = moment(timestamp).tz('Asia/Kolkata').format('DD/MM/YYYY, hh:mm:ss A');
 
 	const org = config.mailer.org || 'OED';
 

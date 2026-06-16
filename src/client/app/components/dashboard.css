@@ -3300,6 +3300,7 @@ body.dark-mode .nav-icon-btn:hover {
 body.dark-mode .dash-stat-card {
     background: var(--card-bg);
     border-color: var(--card-border);
+    border-top-width: 3px;
 }
 
 body.dark-mode .dash-stat-number {
@@ -3521,7 +3522,14 @@ body:not(.dark-mode) {
     background-color: #f0f2f8;
 }
 
-body:not(.dark-mode) .dash-stat-card,
+body:not(.dark-mode) .dash-stat-card {
+    background: #ffffff;
+    border-left: 1px solid #e5e7eb;
+    border-right: 1px solid #e5e7eb;
+    border-bottom: 1px solid #e5e7eb;
+    box-shadow: 0 2px 8px rgba(108,106,249,0.05), 0 1px 3px rgba(0,0,0,0.04);
+}
+
 body:not(.dark-mode) .dash-chart-card,
 body:not(.dark-mode) .dash-energy-detail,
 body:not(.dark-mode) .dash-pf-card,
@@ -3680,7 +3688,14 @@ body.dark-mode .control-chip:hover {
 }
 
 /* === Dark mode card bg upgrade === */
-body.dark-mode .dash-stat-card,
+body.dark-mode .dash-stat-card {
+    background: var(--card-bg) !important;
+    border-left-color: var(--card-border) !important;
+    border-right-color: var(--card-border) !important;
+    border-bottom-color: var(--card-border) !important;
+    box-shadow: none !important;
+}
+
 body.dark-mode .dash-chart-card,
 body.dark-mode .dash-energy-detail,
 body.dark-mode .dash-pf-card,
@@ -3703,5 +3718,52 @@ body.dark-mode .badge-normal,
 body.dark-mode .badge-excellent {
     color: var(--color-green) !important;
     border: 1px solid rgba(136,189,47,0.4) !important;
+}
+
+/* === Dashboard Refresh Button & Spinning Animation === */
+.dashboard-refresh-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: none;
+    padding: 4px;
+    border-radius: 50%;
+    cursor: pointer;
+    color: var(--text-secondary);
+    transition: all 0.2s ease;
+    outline: none;
+}
+
+.dashboard-refresh-btn:hover {
+    background-color: rgba(108, 106, 249, 0.1);
+    color: var(--color-purple);
+}
+
+body.dark-mode .dashboard-refresh-btn:hover {
+    background-color: rgba(0, 242, 234, 0.1);
+    color: #00F2EA;
+}
+
+.dashboard-refresh-btn:active {
+    transform: scale(0.9);
+}
+
+.dashboard-refresh-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+@keyframes spin {
+    from {
+        transform: rotate(0deg);
+    }
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.spinning {
+    animation: spin 1s linear infinite;
 }
 

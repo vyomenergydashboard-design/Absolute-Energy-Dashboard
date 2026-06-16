@@ -54,6 +54,17 @@ router.get('/stats', async (req, res) => {
             }
         }
 
+        // Separate filter for present demand calculation (if provided)
+        let presentDemandMeterFilter = 'AND 1=0'; // Default to nothing
+        if (req.query.presentDemandMeters) {
+            const pMeterIds = req.query.presentDemandMeters.split(',').map(id => parseInt(id, 10)).filter(id => !isNaN(id));
+            if (pMeterIds.length > 0) {
+                presentDemandMeterFilter = `AND r.meter_id IN (${pMeterIds.join(',')})`;
+            }
+        } else {
+            presentDemandMeterFilter = demandMeterFilter;
+        }
+
         // Read client-provided settings for gauges (passed as query params)
         // contractDemand: sanctioned/contracted load in kW (from tariff settings)
         // energyBudgetKwh: monthly energy budget in kWh (optional, defaults to 0 = disabled)
@@ -146,7 +157,7 @@ router.get('/stats', async (req, res) => {
                 FROM readings r
                 JOIN meters m ON r.meter_id = m.id
                 JOIN units u ON m.unit_id = u.id
-                WHERE (u.name ILIKE '%kwh%' OR u.name ILIKE '%kw%') ${demandMeterFilter} ${sourceFilter}
+                WHERE (u.name ILIKE '%kwh%' OR u.name ILIKE '%kw%') ${presentDemandMeterFilter} ${sourceFilter}
                   AND r.start_timestamp > NOW() - INTERVAL '2 hours'
                   AND r.start_timestamp IS NOT NULL
             )
@@ -211,6 +222,7 @@ router.get('/stats', async (req, res) => {
                 JOIN meters m ON r.meter_id = m.id
                 JOIN units u ON m.unit_id = u.id
                 WHERE u.name ILIKE '%kwh%' ${budgetMeterFilter} ${sourceFilter}
+                  AND r.start_timestamp > NOW() - INTERVAL '3 days'
                 ORDER BY r.meter_id, r.start_timestamp DESC
             ) latest ON first.meter_id = latest.meter_id;
         `;
@@ -234,6 +246,7 @@ router.get('/stats', async (req, res) => {
                 JOIN meters m ON r.meter_id = m.id
                 JOIN units u ON m.unit_id = u.id
                 WHERE u.name ILIKE '%kwh%' ${meterFilter} ${sourceFilter}
+                  AND r.start_timestamp > NOW() - INTERVAL '3 days'
                 ORDER BY r.meter_id, r.start_timestamp DESC
             ) latest ON first.meter_id = latest.meter_id;
         `;
@@ -258,6 +271,7 @@ router.get('/stats', async (req, res) => {
                 JOIN meters m ON r.meter_id = m.id
                 JOIN units u ON m.unit_id = u.id
                 WHERE u.name ILIKE '%kvah%' ${kvahMeterFilter} ${sourceFilter}
+                  AND r.start_timestamp > NOW() - INTERVAL '3 days'
                 ORDER BY r.meter_id, r.start_timestamp DESC
             ) latest ON first.meter_id = latest.meter_id;
         `;
@@ -289,6 +303,7 @@ router.get('/stats', async (req, res) => {
                     FROM readings r
                     JOIN meters m ON r.meter_id = m.id
                     WHERE 1=1 ${filter} ${sourceFilter}
+                      AND r.start_timestamp > NOW() - INTERVAL '3 days'
                     GROUP BY r.start_timestamp
                     ORDER BY r.start_timestamp DESC
                     LIMIT $1
@@ -352,6 +367,42 @@ router.get('/stats', async (req, res) => {
             }
         }
 
+        let presentDemandHistory = Array(15).fill(0);
+        if (req.query.presentDemandMeters || req.query.demandMeters) {
+            try {
+                const histRows = await db.any(`
+                    WITH intervals AS (
+                        SELECT
+                            r.meter_id,
+                            r.start_timestamp,
+                            CASE
+                                WHEN u.name ILIKE '%kwh%' THEN
+                                    (r.reading - LAG(r.reading) OVER (PARTITION BY r.meter_id ORDER BY r.start_timestamp)) /
+                                    NULLIF(EXTRACT(EPOCH FROM (r.start_timestamp - LAG(r.start_timestamp) OVER (PARTITION BY r.meter_id ORDER BY r.start_timestamp))) / 3600.0, 0)
+                                ELSE
+                                    r.reading
+                            END as demand
+                        FROM readings r
+                        JOIN meters m ON r.meter_id = m.id
+                        JOIN units u ON m.unit_id = u.id
+                        WHERE (u.name ILIKE '%kwh%' OR u.name ILIKE '%kw%') ${presentDemandMeterFilter} ${sourceFilter}
+                          AND r.start_timestamp > NOW() - INTERVAL '24 hours'
+                          AND r.start_timestamp IS NOT NULL
+                    )
+                    SELECT start_timestamp, SUM(demand) as val
+                    FROM intervals
+                    GROUP BY start_timestamp
+                    ORDER BY start_timestamp DESC
+                    LIMIT 15;
+                `);
+                const sortedDemand = histRows.reverse();
+                presentDemandHistory = sortedDemand.map(r => parseFloat(r.val) || 0);
+                while (presentDemandHistory.length < 15) presentDemandHistory.unshift(0);
+            } catch (e) {
+                console.error("Present demand history error:", e);
+            }
+        }
+
         res.json({
             totalKwh: totalKwh.toFixed(2),
             totalKvah: totalKvah.toFixed(2),
@@ -370,7 +421,8 @@ router.get('/stats', async (req, res) => {
             energyRate: energyRate,
             kwhHistory,
             kvahHistory,
-            demandHistory
+            demandHistory,
+            presentDemandHistory
         });
     } catch (e) {
         console.error("Dashboard stats error: ", e);
@@ -563,16 +615,29 @@ router.post('/mail-monthly-bill', (req, res) => {
 router.post('/test-automated-bill', async (req, res) => {
     try {
         const db = getConnection();
-        const activeRow = await db.oneOrNone(
-            `SELECT value FROM global_settings WHERE key = 'active_mqtt_source_id'`
-        );
-        const activeId = activeRow && activeRow.value ? parseInt(activeRow.value, 10) : null;
-
         const { sendMonthlyBill } = require('../services/billMailer');
         const { log } = require('../log');
-        log.info(`[Dashboard] Manual trigger of automated bill calculation requested for active source ID: ${activeId || 'global'}.`);
-        await sendMonthlyBill(null, activeId); // Passing null triggers the automated logic
-        res.json({ success: true, message: 'Automated report calculation triggered successfully.' });
+
+        // Fetch all MQTT sources so we send one bill per source
+        const sources = await db.any(`SELECT id FROM mqtt_sources WHERE broker_url IS NOT NULL AND broker_url != ''`);
+
+        if (sources.length === 0) {
+            // No sources — fall back to global/legacy
+            log.info(`[Dashboard] Manual trigger of automated bill: no sources found, sending global bill.`);
+            await sendMonthlyBill(null, null);
+        } else {
+            log.info(`[Dashboard] Manual trigger of automated bill for ${sources.length} source(s): ${sources.map(s => s.id).join(', ')}`);
+            for (const src of sources) {
+                try {
+                    log.info(`[Dashboard] Sending automated bill for source ID: ${src.id}`);
+                    await sendMonthlyBill(null, src.id);
+                } catch (srcErr) {
+                    log.error(`[Dashboard] Failed to send automated bill for source ${src.id}: ${srcErr.message}`);
+                }
+            }
+        }
+
+        res.json({ success: true, message: `Automated report triggered for ${sources.length || 'global'} source(s).` });
     } catch (e) {
         console.error("Error triggering manual automated bill: ", e);
         res.status(500).json({ error: e.message });

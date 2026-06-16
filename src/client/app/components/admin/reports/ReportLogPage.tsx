@@ -83,12 +83,18 @@ export default function ReportLogPage() {
 			const { pdfData, billMonth } = await res.json();
 			if (!pdfData) throw new Error('No PDF data available for this report.');
 
+			// Convert data URI to Blob URL so that modern browsers honor the download filename
+			const response = await fetch(pdfData);
+			const blob = await response.blob();
+			const blobUrl = URL.createObjectURL(blob);
+
 			const link = document.createElement('a');
-			link.href = pdfData;
+			link.href = blobUrl;
 			link.download = `Bill_Report_${billMonth || 'Archive'}_${id}.pdf`;
 			document.body.appendChild(link);
 			link.click();
 			document.body.removeChild(link);
+			setTimeout(() => URL.revokeObjectURL(blobUrl), 100);
 		} catch (e: any) {
 			toast.error(e.message || 'Failed to download PDF');
 		} finally {

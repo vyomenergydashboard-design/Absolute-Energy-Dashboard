@@ -2,6 +2,7 @@ const { getConnection } = require('../db');
 const nodemailer = require('nodemailer');
 const config = require('../config');
 const { log } = require('../log');
+const moment = require('moment-timezone');
 
 let alertInterval = null;
 let lastEmailSentTime = 0;
@@ -31,7 +32,7 @@ async function sendMqttOfflineAlertEmail(sourceName, lastSeenTime, alertInterval
 	if (!recipientEmail) return;
 
 	const formattedTime = lastSeenTime 
-		? new Date(lastSeenTime).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) 
+		? moment.tz(lastSeenTime, 'Asia/Kolkata').format('DD/MM/YYYY, hh:mm:ss A') 
 		: 'Never';
 	const org = config.mailer.org || 'OED';
 	const subject = `[🚨 ALERT] [${org}] MQTT Data Stream Offline!`;
@@ -113,7 +114,7 @@ async function sendMqttOnlineAlertEmail(sourceName, reportRecipientEmail) {
 					</tr>
 					<tr>
 						<td style="padding:12px 10px;color:#6b7280;">Time Restored</td>
-						<td style="padding:12px 10px;color:#111827;">${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} (IST)</td>
+						<td style="padding:12px 10px;color:#111827;">${moment().tz('Asia/Kolkata').format('DD/MM/YYYY, hh:mm:ss A')} (IST)</td>
 					</tr>
 				</table>
 				<p style="margin:20px 0 0;font-size:12px;color:#9ca3af;line-height:1.4;">
@@ -186,7 +187,10 @@ async function checkMqttStatus() {
 		if (!lastTime) {
 			offline = true;
 		} else {
-			const diff = Date.now() - new Date(lastTime).getTime();
+			// DB timestamps are stored as naive IST (no timezone). Parse them as Asia/Kolkata
+			// so the threshold comparison is correct (avoids 5.5h offset error).
+			const lastTimeMs = moment.tz(lastTime, 'Asia/Kolkata').valueOf();
+			const diff = Date.now() - lastTimeMs;
 			if (diff > thresholdMs) {
 				offline = true;
 			}
