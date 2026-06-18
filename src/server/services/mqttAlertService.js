@@ -183,9 +183,9 @@ async function checkMqttStatus() {
 		
 		let lastTimeIST = null;
 		if (lastTime) {
-			// DB timestamps are stored as naive IST (no timezone) but pg-promise parses them as UTC.
-			// Format it back to string and parse as Asia/Kolkata so it represents the correct IST time.
-			lastTimeIST = moment.tz(lastTime.format('YYYY-MM-DD HH:mm:ss'), 'Asia/Kolkata');
+			// DB timestamps are stored as 'timestamp with time zone', so pg-promise returns a Moment object mapped to UTC.
+			// Clone it and shift the display timezone to IST so the email displays the correct time, without shifting the absolute unix time.
+			lastTimeIST = lastTime.clone().tz('Asia/Kolkata');
 		}
 
 		const thresholdMs = alertIntervalMinutes * 60 * 1000;

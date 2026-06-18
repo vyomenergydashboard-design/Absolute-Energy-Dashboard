@@ -27,7 +27,7 @@ import ErrorComponent from './router/ErrorComponent';
 import { selectSelectedLanguage } from '../redux/slices/appStateSlice';
 import LogMsgComponent from './admin/LogMsgComponent';
 
-import SimpleLinePage from './SimpleLinePage';
+import TrendsPage from './TrendsPage';
 import MainDashboard from './MainDashboard';
 import MDashDisplay from './MDashDisplay';
 import StatsDashboard from './StatsDashboard';
@@ -54,7 +54,7 @@ export default function RouteComponent() {
 const router = createBrowserRouter([
 	{ path: '/login', element: <AuthPage initialMode="login" /> },
 	{ path: '/signup', element: <AuthPage initialMode="signup" /> },
-	{ path: '/simple-line-only', element: <SimpleLinePage /> },
+	{ path: '/trends-only', element: <TrendsPage /> },
 	{ path: '/main-dashboard-front', element: <MainDashboard /> },
 	{ path: '/mdash-display', element: <MDashDisplay /> },
 	{

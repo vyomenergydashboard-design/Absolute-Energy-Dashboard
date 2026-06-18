@@ -17,14 +17,14 @@ const FALLBACK_METERS = [
 
 const COLORS = ['#5E5CE6', '#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#06B6D4'];
 
-interface SimpleLinePageProps {
+interface TrendsPageProps {
 	selectedDeviceId?: string | null;
 }
 
 /**
  *
  */
-export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps = {}) {
+export default function TrendsPage({ selectedDeviceId }: TrendsPageProps = {}) {
 	const [data, setData] = React.useState<Partial<Plotly.PlotData>[]>([]);
 	const [error, setError] = React.useState<string | null>(null);
 	const [loaded, setLoaded] = React.useState(false);

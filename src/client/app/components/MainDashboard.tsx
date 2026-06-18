@@ -1,6 +1,6 @@
 /* eslint-disable jsdoc/require-returns */
 import './dashboard.css';
-import SimpleLinePage from './SimpleLinePage';
+import TrendsPage from './TrendsPage';
 import { CircularProgressbar } from 'react-circular-progressbar';
 import 'react-circular-progressbar/dist/styles.css';
 import * as React from 'react';
@@ -744,7 +744,7 @@ export default function DashboardComponents() {
 						</div>
 					</div>
 					<div className="dash-chart-body">
-						<SimpleLinePage selectedDeviceId={selectedDevice} />
+						<TrendsPage selectedDeviceId={selectedDevice} />
 					</div>
 				</div>
 
