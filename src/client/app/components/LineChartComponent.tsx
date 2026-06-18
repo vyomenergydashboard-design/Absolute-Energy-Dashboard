@@ -41,7 +41,7 @@ export default function LineChartComponent() {
 	const queryTimeInterval = useAppSelector(selectQueryTimeInterval);
 
 	// Fetch data, and derive plotly points
-	const { data: meterPlotlyData, isFetching: meterIsFetching } = readingsApi.useLineQuery(meterArgs,
+	const { data: meterPlotlyData, isFetching: meterIsFetching, refetch: refetchMeter } = readingsApi.useLineQuery(meterArgs,
 		{
 			pollingInterval: 10000,
 			skip: meterShouldSkip,
@@ -54,7 +54,7 @@ export default function LineChartComponent() {
 			})
 		});
 
-	const { data: groupPlotlyData = stableEmptyLineReadings, isFetching: groupIsFetching } = readingsApi.useLineQuery(groupArgs,
+	const { data: groupPlotlyData = stableEmptyLineReadings, isFetching: groupIsFetching, refetch: refetchGroup } = readingsApi.useLineQuery(groupArgs,
 		{
 			pollingInterval: 10000,
 			skip: groupShouldSkip,
@@ -63,6 +63,16 @@ export default function LineChartComponent() {
 				data: selectPlotlyGroupData(data ?? stableEmptyLineReadings, groupDeps)
 			})
 		});
+
+	// Hard auto refresh interval to ensure fresh data and bypass cache
+	React.useEffect(() => {
+		const interval = setInterval(() => {
+			if (!meterShouldSkip) refetchMeter();
+			if (!groupShouldSkip) refetchGroup();
+		}, 10000); // 10 seconds
+
+		return () => clearInterval(interval);
+	}, [meterShouldSkip, groupShouldSkip, refetchMeter, refetchGroup]);
 
 	// Use Query Data to derive plotly datasets memoized selector
 	const unitLabel = useAppSelector(selectLineUnitLabel);
