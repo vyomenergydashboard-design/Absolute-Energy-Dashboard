@@ -37,6 +37,14 @@ async function setActiveMqttSourceId(id) {
          ON CONFLICT (key) DO UPDATE SET value = $1`,
         [String(id)]
     );
+
+    // Re-initialize automated report schedulers when the active source changes
+    try {
+        const { initAllSchedulers } = require('../services/billMailer');
+        await initAllSchedulers();
+    } catch (e) {
+        console.error('Failed to re-initialize schedulers on active source change', e);
+    }
 }
 
 /* ─────────────────────────────────────────────

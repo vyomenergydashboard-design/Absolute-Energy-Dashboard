@@ -70,8 +70,9 @@ function initScheduler(settings, sourceId = null) {
 async function initAllSchedulers() {
     const db = getConnection();
     
-    // 1. Fetch all MQTT sources
-    const sources = await db.any(`SELECT id FROM mqtt_sources WHERE broker_url IS NOT NULL AND broker_url != ''`);
+    // 1. Fetch active MQTT source id
+    const activeRow = await db.oneOrNone("SELECT value FROM global_settings WHERE key = 'active_mqtt_source_id'");
+    const activeSourceId = activeRow && activeRow.value ? parseInt(activeRow.value, 10) : null;
     
     // 2. Fetch global/legacy settings
     const globalRow = await db.oneOrNone("SELECT value FROM global_settings WHERE key = 'dashboard_settings'");
@@ -81,12 +82,16 @@ async function initAllSchedulers() {
             globalSettings = typeof globalRow.value === 'string' ? JSON.parse(globalRow.value) : globalRow.value;
         } catch (e) { /* ignore */ }
     }
-    // Initialize legacy/global scheduler
-    initScheduler(globalSettings, null);
 
-    // 3. Fetch settings for each source and initialize
-    for (const src of sources) {
-        const key = `dashboard_settings_${src.id}`;
+    // Stop all existing cron jobs
+    for (const [jobKey, job] of activeCronJobs.entries()) {
+        job.stop();
+        activeCronJobs.delete(jobKey);
+    }
+
+    // 3. Initialize scheduler for the active device only
+    if (activeSourceId) {
+        const key = `dashboard_settings_${activeSourceId}`;
         const row = await db.oneOrNone("SELECT value FROM global_settings WHERE key = $1", [key]);
         let settings = {};
         if (row && row.value) {
@@ -97,7 +102,10 @@ async function initAllSchedulers() {
             // Fallback to globalSettings if source specific settings don't exist yet
             settings = globalSettings;
         }
-        initScheduler(settings, src.id);
+        initScheduler(settings, activeSourceId);
+    } else {
+        // If no active source, schedule global
+        initScheduler(globalSettings, null);
     }
 }
 

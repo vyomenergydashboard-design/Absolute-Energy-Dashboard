@@ -618,30 +618,49 @@ router.post('/test-automated-bill', async (req, res) => {
         const { sendMonthlyBill } = require('../services/billMailer');
         const { log } = require('../log');
 
-        // Fetch all MQTT sources so we send one bill per source
-        const sources = await db.any(`SELECT id FROM mqtt_sources WHERE broker_url IS NOT NULL AND broker_url != ''`);
+        const activeRow = await db.oneOrNone(`SELECT value FROM global_settings WHERE key = 'active_mqtt_source_id'`);
+        const activeSourceId = activeRow && activeRow.value ? parseInt(activeRow.value, 10) : null;
 
-        if (sources.length === 0) {
-            // No sources — fall back to global/legacy
-            log.info(`[Dashboard] Manual trigger of automated bill: no sources found, sending global bill.`);
-            await sendMonthlyBill(null, null);
+        if (activeSourceId) {
+            log.info(`[Dashboard] Manual trigger of automated bill for active source ID: ${activeSourceId}`);
+            await sendMonthlyBill(null, activeSourceId);
+            res.json({ success: true, message: `Automated report triggered for active source ${activeSourceId}.` });
         } else {
-            log.info(`[Dashboard] Manual trigger of automated bill for ${sources.length} source(s): ${sources.map(s => s.id).join(', ')}`);
-            for (const src of sources) {
-                try {
-                    log.info(`[Dashboard] Sending automated bill for source ID: ${src.id}`);
-                    await sendMonthlyBill(null, src.id);
-                } catch (srcErr) {
-                    log.error(`[Dashboard] Failed to send automated bill for source ${src.id}: ${srcErr.message}`);
-                }
-            }
+            // No active source — fall back to global/legacy
+            log.info(`[Dashboard] Manual trigger of automated bill: no active source found, sending global bill.`);
+            await sendMonthlyBill(null, null);
+            res.json({ success: true, message: `Automated report triggered for global source.` });
         }
-
-        res.json({ success: true, message: `Automated report triggered for ${sources.length || 'global'} source(s).` });
     } catch (e) {
         console.error("Error triggering manual automated bill: ", e);
         res.status(500).json({ error: e.message });
     }
+});
+
+router.get('/live', (req, res) => {
+    res.writeHead(200, {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache',
+        'Connection': 'keep-alive',
+        'X-Accel-Buffering': 'no'
+    });
+    res.flushHeaders();
+
+    // Send an initial connected message so the client knows it is connected
+    res.write('data: connected\n\n');
+    if (res.flush) res.flush();
+
+    const mqttEmitter = require('../services/mqttEmitter');
+    const onNewReading = () => {
+        res.write('data: new_reading\n\n');
+        if (res.flush) res.flush();
+    };
+
+    mqttEmitter.on('new_reading', onNewReading);
+
+    req.on('close', () => {
+        mqttEmitter.off('new_reading', onNewReading);
+    });
 });
 
 module.exports = router;

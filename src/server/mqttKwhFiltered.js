@@ -406,6 +406,11 @@ async function startMqttClient() {
       }
 
       await processPayload(payload, null, topic, sourceId, filterList, meterMap);
+
+      if (hasNewReadings) {
+        const mqttEmitter = require('./services/mqttEmitter');
+        mqttEmitter.emit('new_reading');
+      }
     });
 
     client.on('error', e => console.error(`MQTT client (Source ID ${sourceId}) error:`, e.message));

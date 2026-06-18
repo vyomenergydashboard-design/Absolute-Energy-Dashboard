@@ -95,7 +95,9 @@ export const selectPlotlyMeterData = selectFromLineReadingsResult(
 					}
 
 					xData.push(timeReading.format('YYYY-MM-DD HH:mm:ss'));
-					const readingValue = reading.reading * scaling;
+					// If a valid 'max' rate is returned (meaning we are downsampled), use that instead of the average 'reading' to ensure peaks are retained.
+					const finalReading = (reading.max != null && !isNaN(Number(reading.max))) ? reading.max : reading.reading;
+					const readingValue = finalReading * scaling;
 					yData.push(readingValue);
 					// All hover have the date, meter name and value.
 					const hoverStart = `<b> ${timeReading.format('ddd, ll LTS')} </b> <br> ${label}: ${readingValue.toPrecision(6)} ${lineUnitLabel}`;

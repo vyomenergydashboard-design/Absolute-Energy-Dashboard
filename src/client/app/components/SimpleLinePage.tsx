@@ -123,8 +123,24 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 		}
 
 		load();
-		const interval = setInterval(load, 60000); // 60s auto-refresh (chart data is 15-min MQTT aggregate)
-		return () => clearInterval(interval);
+		
+		// Real-time updates via Server-Sent Events (SSE)
+		const evtSource = new EventSource('/api/dashboard/live');
+		let timeout: NodeJS.Timeout;
+
+		evtSource.onmessage = (event) => {
+			if (event.data === 'new_reading') {
+				clearTimeout(timeout);
+				timeout = setTimeout(() => {
+					load();
+				}, 1000);
+			}
+		};
+
+		return () => {
+			evtSource.close();
+			clearTimeout(timeout);
+		};
 	}, [allMeters, settings.dashboardMeterIds, selectedDeviceId, settings.customDashboardDevices]);
 
 	// Trace generation effect - responds immediately to theme changes
@@ -144,7 +160,8 @@ export default function SimpleLinePage({ selectedDeviceId }: SimpleLinePageProps
 			let prevTsMs: number | null = null;
 			readings.forEach((r: any) => {
 				const timestamp = r.e ?? r.end_timestamp ?? r.endTimestamp;
-				const reading = r.r ?? r.reading;
+				// If a valid 'max' rate is returned (meaning we are downsampled), use that instead of the average 'reading' to ensure peaks are retained.
+				const reading = (r.max != null && !isNaN(Number(r.max))) ? r.max : (r.r ?? r.reading);
 				if (timestamp != null && reading != null) {
 					// Parse timezone-agnostic string as UTC to keep wall-clock time exact
 					const tsMs = moment.utc(String(timestamp)).valueOf();

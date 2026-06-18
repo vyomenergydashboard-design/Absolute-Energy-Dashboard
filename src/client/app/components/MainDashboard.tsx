@@ -356,8 +356,19 @@ export default function DashboardComponents() {
 			}
 		};
 		fetchStats();
-		// Poll every 30 s — MQTT data arrives every 15 min, so 10 s was wasteful
-		const interval = setInterval(fetchStats, 30000);
+		
+		// Real-time updates via Server-Sent Events (SSE)
+		const evtSource = new EventSource('/api/dashboard/live');
+		let timeout: NodeJS.Timeout;
+
+		evtSource.onmessage = (event) => {
+			if (event.data === 'new_reading') {
+				clearTimeout(timeout);
+				timeout = setTimeout(() => {
+					fetchStats();
+				}, 1000);
+			}
+		};
 
 		// Resume polling immediately when the user returns to this tab
 		const onVisibilityChange = () => {
@@ -366,7 +377,8 @@ export default function DashboardComponents() {
 		document.addEventListener('visibilitychange', onVisibilityChange);
 
 		return () => {
-			clearInterval(interval);
+			evtSource.close();
+			clearTimeout(timeout);
 			document.removeEventListener('visibilitychange', onVisibilityChange);
 		};
 	}, [settings, activeSourceId, selectedDevice, refreshKey]);

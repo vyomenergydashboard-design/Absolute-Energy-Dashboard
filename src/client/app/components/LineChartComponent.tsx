@@ -21,6 +21,7 @@ import {
 	setInitialXAxisRange, selectSliderRangeInterval, selectYMin, selectYMax,
 	setYMin, setYMax, selectQueryTimeInterval, changeSliderRange
 } from '../redux/slices/graphSlice';
+import { useDashboardSettings } from '../hooks/useDashboardSettings';
 
 
 /**
@@ -64,14 +65,27 @@ export default function LineChartComponent() {
 			})
 		});
 
-	// Hard auto refresh interval to ensure fresh data and bypass cache
+	// Real-time updates via Server-Sent Events (SSE)
 	React.useEffect(() => {
-		const interval = setInterval(() => {
-			if (!meterShouldSkip) refetchMeter();
-			if (!groupShouldSkip) refetchGroup();
-		}, 10000); // 10 seconds
+		const evtSource = new EventSource('/api/dashboard/live');
+		
+		let timeout: NodeJS.Timeout;
 
-		return () => clearInterval(interval);
+		evtSource.onmessage = (event) => {
+			if (event.data === 'new_reading') {
+				// Debounce the refetch slightly to batch updates if many readings arrive at once
+				clearTimeout(timeout);
+				timeout = setTimeout(() => {
+					if (!meterShouldSkip) refetchMeter();
+					if (!groupShouldSkip) refetchGroup();
+				}, 1000);
+			}
+		};
+
+		return () => {
+			evtSource.close();
+			clearTimeout(timeout);
+		};
 	}, [meterShouldSkip, groupShouldSkip, refetchMeter, refetchGroup]);
 
 	// Use Query Data to derive plotly datasets memoized selector

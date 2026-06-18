@@ -180,16 +180,22 @@ async function checkMqttStatus() {
 		`, [activeId]);
 
 		const lastTime = latestReadingRow ? latestReadingRow.last_time : null;
+		
+		let lastTimeIST = null;
+		if (lastTime) {
+			// DB timestamps are stored as naive IST (no timezone) but pg-promise parses them as UTC.
+			// Format it back to string and parse as Asia/Kolkata so it represents the correct IST time.
+			lastTimeIST = moment.tz(lastTime.format('YYYY-MM-DD HH:mm:ss'), 'Asia/Kolkata');
+		}
+
 		const thresholdMs = alertIntervalMinutes * 60 * 1000;
 		const sourceName = activeSource.topic || activeSource.broker_url;
 
 		let offline = false;
-		if (!lastTime) {
+		if (!lastTimeIST) {
 			offline = true;
 		} else {
-			// DB timestamps are stored as naive IST (no timezone). Parse them as Asia/Kolkata
-			// so the threshold comparison is correct (avoids 5.5h offset error).
-			const lastTimeMs = moment.tz(lastTime, 'Asia/Kolkata').valueOf();
+			const lastTimeMs = lastTimeIST.valueOf();
 			const diff = Date.now() - lastTimeMs;
 			if (diff > thresholdMs) {
 				offline = true;
@@ -199,14 +205,14 @@ async function checkMqttStatus() {
 		if (offline) {
 			if (!isOfflineState) {
 				isOfflineState = true;
-				log.alarm(`[MQTT Alert] Alert Triggered! Active MQTT source "${sourceName}" is offline. Last seen: ${lastTime}`);
+				log.alarm(`[MQTT Alert] Alert Triggered! Active MQTT source "${sourceName}" is offline. Last seen: ${lastTimeIST ? lastTimeIST.format() : 'Never'}`);
 			}
 
 			// Send email with 1 hour cooldown limit
 			const now = Date.now();
 			if (now - lastEmailSentTime > EMAIL_COOLDOWN) {
 				lastEmailSentTime = now;
-				sendMqttOfflineAlertEmail(sourceName, lastTime, alertIntervalMinutes, reportRecipientEmail);
+				sendMqttOfflineAlertEmail(sourceName, lastTimeIST, alertIntervalMinutes, reportRecipientEmail);
 			}
 		} else {
 			if (isOfflineState) {
