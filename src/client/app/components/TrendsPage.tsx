@@ -8,6 +8,7 @@ import { useAppSelector } from '../redux/reduxHooks';
 import { selectActiveSourceMeters } from '../redux/api/metersApi';
 import { selectTheme } from '../redux/slices/appStateSlice';
 import { useDashboardSettings } from '../hooks/useDashboardSettings';
+import { sseClient } from '../utils/sseClient';
 
 // Fallback meters if no dashboard settings are configured
 const FALLBACK_METERS = [
@@ -124,21 +125,19 @@ export default function TrendsPage({ selectedDeviceId }: TrendsPageProps = {}) {
 
 		load();
 		
-		// Real-time updates via Server-Sent Events (SSE)
-		const evtSource = new EventSource('/api/dashboard/live');
+		// Real-time updates via Shared SSE Client
 		let timeout: NodeJS.Timeout;
-
-		evtSource.onmessage = (event) => {
-			if (event.data === 'new_reading') {
+		const unsubscribe = sseClient.subscribe((data) => {
+			if (data === 'new_reading') {
 				clearTimeout(timeout);
 				timeout = setTimeout(() => {
 					load();
 				}, 1000);
 			}
-		};
+		});
 
 		return () => {
-			evtSource.close();
+			unsubscribe();
 			clearTimeout(timeout);
 		};
 	}, [allMeters, settings.dashboardMeterIds, selectedDeviceId, settings.customDashboardDevices]);

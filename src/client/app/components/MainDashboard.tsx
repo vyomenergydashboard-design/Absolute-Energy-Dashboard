@@ -12,6 +12,7 @@ import { MeterData } from '../types/redux/meters';
 import { selectTheme, selectSelectedDeviceId, setSelectedDeviceId } from '../redux/slices/appStateSlice';
 import { selectAllowedSourceIds, selectIsAdmin, selectIsLoggedIn } from '../redux/slices/currentUserSlice';
 import { getToken } from '../utils/token';
+import { sseClient } from '../utils/sseClient';
 
 interface DeviceGroupProps {
 	device: string;
@@ -357,18 +358,16 @@ export default function DashboardComponents() {
 		};
 		fetchStats();
 		
-		// Real-time updates via Server-Sent Events (SSE)
-		const evtSource = new EventSource('/api/dashboard/live');
+		// Real-time updates via Shared SSE Client
 		let timeout: NodeJS.Timeout;
-
-		evtSource.onmessage = (event) => {
-			if (event.data === 'new_reading') {
+		const unsubscribe = sseClient.subscribe((data) => {
+			if (data === 'new_reading') {
 				clearTimeout(timeout);
 				timeout = setTimeout(() => {
 					fetchStats();
 				}, 1000);
 			}
-		};
+		});
 
 		// Resume polling immediately when the user returns to this tab
 		const onVisibilityChange = () => {
@@ -377,7 +376,7 @@ export default function DashboardComponents() {
 		document.addEventListener('visibilitychange', onVisibilityChange);
 
 		return () => {
-			evtSource.close();
+			unsubscribe();
 			clearTimeout(timeout);
 			document.removeEventListener('visibilitychange', onVisibilityChange);
 		};

@@ -651,15 +651,44 @@ router.get('/live', (req, res) => {
     if (res.flush) res.flush();
 
     const mqttEmitter = require('../services/mqttEmitter');
+
+    let isCleanupDone = false;
+    const cleanup = () => {
+        if (isCleanupDone) return;
+        isCleanupDone = true;
+        clearInterval(keepAliveInterval);
+        mqttEmitter.off('new_reading', onNewReading);
+    };
+
     const onNewReading = () => {
-        res.write('data: new_reading\n\n');
-        if (res.flush) res.flush();
+        try {
+            res.write('data: new_reading\n\n');
+            if (res.flush) res.flush();
+        } catch (err) {
+            console.error('[SSE] Error writing new_reading payload, cleaning up connection:', err.message);
+            cleanup();
+        }
     };
 
     mqttEmitter.on('new_reading', onNewReading);
 
+    const keepAliveInterval = setInterval(() => {
+        try {
+            res.write(': keep-alive\n\n');
+            if (res.flush) res.flush();
+        } catch (err) {
+            console.error('[SSE] Error writing keep-alive payload, cleaning up connection:', err.message);
+            cleanup();
+        }
+    }, 20000); // 20 seconds keep-alive heartbeat
+
     req.on('close', () => {
-        mqttEmitter.off('new_reading', onNewReading);
+        cleanup();
+    });
+
+    req.on('error', (err) => {
+        console.error('[SSE] Request error received:', err.message);
+        cleanup();
     });
 });
 

@@ -22,6 +22,7 @@ import {
 	setYMin, setYMax, selectQueryTimeInterval, changeSliderRange
 } from '../redux/slices/graphSlice';
 import { useDashboardSettings } from '../hooks/useDashboardSettings';
+import { sseClient } from '../utils/sseClient';
 
 
 /**
@@ -65,14 +66,11 @@ export default function LineChartComponent() {
 			})
 		});
 
-	// Real-time updates via Server-Sent Events (SSE)
+	// Real-time updates via Shared SSE Client
 	React.useEffect(() => {
-		const evtSource = new EventSource('/api/dashboard/live');
-		
 		let timeout: NodeJS.Timeout;
-
-		evtSource.onmessage = (event) => {
-			if (event.data === 'new_reading') {
+		const unsubscribe = sseClient.subscribe((data) => {
+			if (data === 'new_reading') {
 				// Debounce the refetch slightly to batch updates if many readings arrive at once
 				clearTimeout(timeout);
 				timeout = setTimeout(() => {
@@ -80,10 +78,10 @@ export default function LineChartComponent() {
 					if (!groupShouldSkip) refetchGroup();
 				}, 1000);
 			}
-		};
+		});
 
 		return () => {
-			evtSource.close();
+			unsubscribe();
 			clearTimeout(timeout);
 		};
 	}, [meterShouldSkip, groupShouldSkip, refetchMeter, refetchGroup]);

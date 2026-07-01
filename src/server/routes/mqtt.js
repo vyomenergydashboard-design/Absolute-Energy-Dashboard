@@ -183,7 +183,8 @@ router.post('/', async (req, res) => {
         // Set as active
         await setActiveMqttSourceId(newSource.id);
 
-        // Clean up any existing meters that match the new filters for this source just in case
+        // Reset all meters of this source to enabled/displayable first, then apply new exclusions
+        await db.none(`UPDATE meters SET enabled = true, displayable = true WHERE mqtt_source_id = $1`, [newSource.id]);
         if (filters && filters.trim().length > 0) {
             const filterList = filters.split(',').map(f => f.trim()).filter(f => f.length > 0);
             for (const f of filterList) {
@@ -227,7 +228,8 @@ router.put('/:id', async (req, res) => {
             return res.status(404).json({ error: 'MQTT source not found' });
         }
 
-        // Clean up any existing meters that match the updated filters for this source
+        // Reset all meters of this source to enabled/displayable first, then apply updated exclusions
+        await db.none(`UPDATE meters SET enabled = true, displayable = true WHERE mqtt_source_id = $1`, [id]);
         if (filters && filters.trim().length > 0) {
             const filterList = filters.split(',').map(f => f.trim()).filter(f => f.length > 0);
             for (const f of filterList) {
