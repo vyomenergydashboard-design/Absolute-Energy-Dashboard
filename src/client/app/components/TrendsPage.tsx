@@ -28,7 +28,6 @@ interface TrendsPageProps {
  *
  */
 export default function TrendsPage({ selectedDeviceId }: TrendsPageProps = {}) {
-	const [data, setData] = React.useState<Partial<Plotly.PlotData>[]>([]);
 	const [error, setError] = React.useState<string | null>(null);
 	const [loaded, setLoaded] = React.useState(false);
 	const allMeters = useAppSelector(selectActiveSourceMeters);
@@ -65,26 +64,30 @@ export default function TrendsPage({ selectedDeviceId }: TrendsPageProps = {}) {
 		return { windowStart: sixAm, windowEnd: sixAm.clone().add(1, 'day') };
 	}, []);
 
+	// Resolve target meters to look up
+	const targetMeterIds = React.useMemo(() => {
+		if (!allMeters || allMeters.length === 0) return [];
+
+		const customDevice = selectedDeviceId ? settings.customDashboardDevices?.find(d => d.id === selectedDeviceId) : null;
+
+		if (customDevice && customDevice.energyConsumptionMeterIds && customDevice.energyConsumptionMeterIds.length > 0) {
+			return [...customDevice.energyConsumptionMeterIds].filter(id => id != null) as number[];
+		} else if (settings.dashboardMeterIds && settings.dashboardMeterIds.length > 0) {
+			return settings.dashboardMeterIds;
+		}
+		return [];
+	}, [allMeters, selectedDeviceId, settings.customDashboardDevices, settings.dashboardMeterIds]);
+
+	const targetMeterIdsStr = targetMeterIds.join(',');
+
 	// Initial data load effect
 	React.useEffect(() => {
 		if (!isLoaded || !allMeters || allMeters.length === 0) return;
 
 		let meters: { id: number; name: string }[];
 
-		const customDevice = selectedDeviceId ? settings.customDashboardDevices?.find(d => d.id === selectedDeviceId) : null;
-
-		if (customDevice && customDevice.energyConsumptionMeterIds && customDevice.energyConsumptionMeterIds.length > 0) {
-			// Prefer custom device meters for the graph
-			const customIds = [...customDevice.energyConsumptionMeterIds].filter(id => id != null) as number[];
-			const idSet = new Set(customIds);
-			meters = allMeters
-				.filter(m => idSet.has(m.id))
-				.map(m => ({
-					id: m.id,
-					name: m.name || m.identifier || `Meter #${m.id}`
-				}));
-		} else if (settings.dashboardMeterIds.length > 0 && allMeters.length > 0) {
-			const idSet = new Set(settings.dashboardMeterIds);
+		if (targetMeterIds.length > 0) {
+			const idSet = new Set(targetMeterIds);
 			meters = allMeters
 				.filter(m => idSet.has(m.id))
 				.map(m => ({
@@ -123,6 +126,12 @@ export default function TrendsPage({ selectedDeviceId }: TrendsPageProps = {}) {
 				});
 
 				setRawData(processedResults);
+				// New data arrived — reset Y zoom lock so the axis autoscales.
+				if (userZoomedY.current) {
+					userZoomedY.current = false;
+					setYMin(undefined);
+					setYMax(undefined);
+				}
 				setError(null);
 				setLoaded(true);
 			} catch (e: any) {
@@ -154,18 +163,11 @@ export default function TrendsPage({ selectedDeviceId }: TrendsPageProps = {}) {
 			clearTimeout(timeout);
 			clearInterval(pollInterval);
 		};
-	}, [allMeters, settings.dashboardMeterIds, selectedDeviceId, settings.customDashboardDevices, getCurrentBillingWindow]);
+	}, [isLoaded, allMeters, targetMeterIdsStr, getCurrentBillingWindow]);
 
 	// Trace generation effect - responds immediately to theme changes
-	React.useEffect(() => {
-		if (rawData.length === 0) return;
-
-		// New data arrived — reset Y zoom lock so the axis autoscales.
-		if (userZoomedY.current) {
-			userZoomedY.current = false;
-			setYMin(undefined);
-			setYMax(undefined);
-		}
+	const data = React.useMemo(() => {
+		if (rawData.length === 0) return [];
 
 		const { windowStart, windowEnd } = getCurrentBillingWindow();
 		// Use wall-clock time represented as UTC milliseconds for client-side filtering
@@ -174,7 +176,7 @@ export default function TrendsPage({ selectedDeviceId }: TrendsPageProps = {}) {
 		const wallClockStartMs = moment.utc(wallClockStartStr).valueOf();
 		const wallClockEndMs = moment.utc(wallClockEndStr).valueOf();
 
-		const traces: Partial<Plotly.PlotData>[] = rawData.map(({ meter, readings }, i) => {
+		return rawData.map(({ meter, readings }, i) => {
 			const x: string[] = [];
 			const y: number[] = [];
 
@@ -222,8 +224,6 @@ export default function TrendsPage({ selectedDeviceId }: TrendsPageProps = {}) {
 				name: meter.name
 			} as any;
 		}).filter(t => (t.x as any[]).length > 0);
-
-		setData(traces as Partial<Plotly.PlotData>[]);
 	}, [rawData, chartColors, getCurrentBillingWindow]);
 
 	// Calculate y-axis range based on data for better comparison (avoids starting at 0)
