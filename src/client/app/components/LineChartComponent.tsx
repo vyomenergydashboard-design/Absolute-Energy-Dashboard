@@ -117,6 +117,9 @@ export default function LineChartComponent() {
 			return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 		};
 
+		const noFillUnits = ['v', 'hz', 'pf', '°c', '%'];
+		const shouldFill = !noFillUnits.includes(unitLabel?.toLowerCase());
+
 		const mappedData = rawData.map((trace, i) => {
 			const color = themeColors[i % themeColors.length];
 
@@ -131,8 +134,8 @@ export default function LineChartComponent() {
 					color: color,
 					dash: 'solid'
 				},
-				fill: 'tozeroy',
-				fillcolor: hexToRgba(color, 0.12)
+				fill: shouldFill ? 'tozeroy' : 'none',
+				fillcolor: shouldFill ? hexToRgba(color, 0.12) : undefined
 			} as Partial<Plotly.PlotData>;
 		});
 
@@ -196,7 +199,7 @@ export default function LineChartComponent() {
 		}
 
 		return mappedData;
-	}, [meterPlotlyData, groupPlotlyData, themeColors]);
+	}, [meterPlotlyData, groupPlotlyData, themeColors, unitLabel]);
 
 	// Persistent Data Buffer to prevent flashing
 	const [displayedData, setDisplayedData] = React.useState<Partial<Plotly.PlotData>[]>([]);
