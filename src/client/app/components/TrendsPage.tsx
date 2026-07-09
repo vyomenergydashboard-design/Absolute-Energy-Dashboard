@@ -9,6 +9,8 @@ import { selectActiveSourceMeters } from '../redux/api/metersApi';
 import { selectTheme } from '../redux/slices/appStateSlice';
 import { useDashboardSettings } from '../hooks/useDashboardSettings';
 import { sseClient } from '../utils/sseClient';
+import { debounce } from 'lodash';
+import { PlotRelayoutEvent } from 'plotly.js';
 
 // Fallback meters if no dashboard settings are configured
 const FALLBACK_METERS = [
@@ -33,6 +35,10 @@ export default function TrendsPage({ selectedDeviceId }: TrendsPageProps = {}) {
 	const theme = useAppSelector(selectTheme);
 	const isDarkMode = theme === 'dark';
 	const { settings, isLoaded } = useDashboardSettings();
+
+	const [yMin, setYMin] = React.useState<number | undefined>(undefined);
+	const [yMax, setYMax] = React.useState<number | undefined>(undefined);
+	const userZoomedY = React.useRef(false);
 
 	const chartColors = React.useMemo(() => [
 		'#6C6AF9', // purple
@@ -154,6 +160,13 @@ export default function TrendsPage({ selectedDeviceId }: TrendsPageProps = {}) {
 	React.useEffect(() => {
 		if (rawData.length === 0) return;
 
+		// New data arrived — reset Y zoom lock so the axis autoscales.
+		if (userZoomedY.current) {
+			userZoomedY.current = false;
+			setYMin(undefined);
+			setYMax(undefined);
+		}
+
 		const { windowStart, windowEnd } = getCurrentBillingWindow();
 		// Use wall-clock time represented as UTC milliseconds for client-side filtering
 		const wallClockStartStr = windowStart.format('YYYY-MM-DDTHH:mm:ss');
@@ -219,16 +232,23 @@ export default function TrendsPage({ selectedDeviceId }: TrendsPageProps = {}) {
 		let min = Infinity;
 		let max = -Infinity;
 		data.forEach(t => {
-			(t.y as any[]).forEach(val => {
-				if (val < min) min = val;
-				if (val > max) max = val;
-			});
+			if (t.y) {
+				(t.y as any[]).forEach(val => {
+					if (typeof val === 'number' && !isNaN(val)) {
+						if (val < min) min = val;
+						if (val > max) max = val;
+					}
+				});
+			}
 		});
 		if (min === Infinity) return undefined;
 		const range = max - min;
 		const padding = range === 0 ? 1 : range * 0.1;
-		return [min - padding, max + padding];
-	}, [data]);
+		return [
+			yMin !== undefined ? yMin : min - padding,
+			yMax !== undefined ? yMax : max + padding
+		];
+	}, [data, yMin, yMax]);
 
 	// ── Max / Min dotted lines & Band ──
 	const { globalMax, globalMin, bandValue, maxTraceName, minTraceName } = React.useMemo(() => {
@@ -299,6 +319,30 @@ export default function TrendsPage({ selectedDeviceId }: TrendsPageProps = {}) {
 		}
 		return annotations;
 	}, [globalMax, globalMin, isDarkMode]);
+
+	const handleRelayout = React.useMemo(() => debounce(
+		(e: PlotRelayoutEvent) => {
+			// Handle Y-Axis changes (Data Range) — only lock if user explicitly dragged Y axis
+			if (e['yaxis.range[0]'] !== undefined && e['yaxis.range[1]'] !== undefined) {
+				// Only treat as a user zoom if it was accompanied by an X-axis change too,
+				// OR the event does NOT have xaxis keys (pure Y interaction like scroll on Y axis).
+				// This prevents programmatic redraws from locking the Y range.
+				const hasXChange = e['xaxis.range[0]'] !== undefined || e['xaxis.range'] !== undefined || e['xaxis.autorange'] !== undefined;
+				if (!hasXChange) {
+					// Pure Y-axis interaction (e.g. scroll on y-axis) — lock Y range
+					userZoomedY.current = true;
+					setYMin(e['yaxis.range[0]']);
+					setYMax(e['yaxis.range[1]']);
+				}
+				// If X also changed (box-zoom, pinch, etc.) we allow both axes to autoscale on next data update
+			} else if (e['yaxis.autorange'] === true || (e as any)['autorange'] === true) {
+				// User double-clicked to reset — clear manual ranges
+				userZoomedY.current = false;
+				setYMin(undefined);
+				setYMax(undefined);
+			}
+		}, 500, { leading: false, trailing: true }
+	), []);
 
 	if (error) return <div style={{ padding: '20px', color: '#EF4444' }}>Error: {error}</div>;
 	if (!isLoaded || !loaded) {
@@ -371,6 +415,7 @@ export default function TrendsPage({ selectedDeviceId }: TrendsPageProps = {}) {
 					},
 					yaxis: {
 						range: yRange,
+						autorange: !yRange,
 						automargin: true,
 						gridcolor: isDarkMode ? '#21262d' : '#F3F4F6',
 						zeroline: false,
@@ -396,6 +441,7 @@ export default function TrendsPage({ selectedDeviceId }: TrendsPageProps = {}) {
 					}
 				}}
 				onUnhover={() => setHoveredTraceIndex(null)}
+				onRelayout={handleRelayout}
 				useResizeHandler
 				style={{ width: '100%', height: '100%' }}
 				config={{ responsive: true, displayModeBar: 'hover', scrollZoom: true, displaylogo: false, modeBarButtonsToRemove: ['toImage', 'zoomIn2d', 'zoomOut2d', 'zoom2d'] }}

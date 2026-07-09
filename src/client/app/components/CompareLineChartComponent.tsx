@@ -163,8 +163,6 @@ export default function CompareLineChartComponent() {
 	}
 
 	const dashStyles = ['solid', 'dash', 'dot', 'dashdot', 'longdash', 'longdashdot'];
-	const noFillUnits = ['v', 'hz', 'pf', '°c', '%'];
-	const shouldFill = !noFillUnits.includes(unitLabel?.toLowerCase());
 
 	const processedOriginalData = data.map((item, i) => ({
 		...item,
@@ -175,8 +173,8 @@ export default function CompareLineChartComponent() {
 			width: 2,
 			dash: dashStyles[i % dashStyles.length] as any
 		},
-		fill: shouldFill ? 'tozeroy' : 'none',
-		fillcolor: shouldFill && item.line?.color ? (item.line.color + '1A') : undefined
+		fill: 'tozeroy',
+		fillcolor: item.line?.color ? (item.line.color + '1A') : undefined
 	}));
 
 	const processedShiftedData = dataNew.map((item, i) => ({
@@ -191,8 +189,8 @@ export default function CompareLineChartComponent() {
 			dash: dashStyles[(i + 1) % dashStyles.length] as any // Offset dash for shifted
 		},
 		xaxis: 'x2',
-		fill: shouldFill ? 'tozeroy' : 'none',
-		fillcolor: shouldFill ? '#1AA5F01A' : undefined,
+		fill: 'tozeroy',
+		fillcolor: '#1AA5F01A',
 		text: Array.isArray(item.text)
 			? item.text.map(text => text.replace('<br>', '<br>Shifted '))
 			: item.text?.replace('<br>', '<br>Shifted ')
