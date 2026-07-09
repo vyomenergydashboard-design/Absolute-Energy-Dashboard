@@ -106,6 +106,10 @@ export default function MqttComponent() {
 				setShowForm(false);
 				setEditingId(null);
 				setConfig(emptyConfig);
+				// Invalidate meter cache so the updated filter state is reflected immediately
+				// in device selectors and graphs without requiring a page refresh.
+				dispatch(baseApi.util.invalidateTags(['ActiveMqttSource', 'MeterData']));
+				window.dispatchEvent(new CustomEvent('mqtt-source-switched'));
 				await fetchSources();
 			} else {
 				throw new Error('Failed to save.');

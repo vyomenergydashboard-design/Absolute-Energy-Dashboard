@@ -191,7 +191,29 @@ router.post('/', async (req, res) => {
                 const excludeStr = f.startsWith('!') ? f.substring(1) : f;
                 const exclude = excludeStr.trim().toLowerCase();
                 if (exclude) {
-                    await db.none(`UPDATE meters SET enabled = false, displayable = false WHERE mqtt_source_id = $1 AND LOWER(identifier) LIKE $2`, [newSource.id, `%${exclude}%`]);
+                    if (exclude.endsWith('/')) {
+                        const cleanExclude = exclude.slice(0, -1);
+                        await db.none(
+                            `UPDATE meters 
+                             SET enabled = false, displayable = false 
+                             WHERE mqtt_source_id = $1 
+                               AND (
+                                 LOWER(identifier) = $2
+                                 OR LOWER(identifier) LIKE $3
+                                 OR LOWER(identifier) LIKE $4
+                                 OR LOWER(identifier) LIKE $5
+                               )`,
+                            [
+                                newSource.id,
+                                cleanExclude,
+                                cleanExclude + '/%',
+                                '%/' + cleanExclude + '/%',
+                                '%/' + cleanExclude
+                            ]
+                        );
+                    } else {
+                        await db.none(`UPDATE meters SET enabled = false, displayable = false WHERE mqtt_source_id = $1 AND LOWER(identifier) LIKE $2`, [newSource.id, `%${exclude}%`]);
+                    }
                 }
             }
         }
@@ -236,7 +258,29 @@ router.put('/:id', async (req, res) => {
                 const excludeStr = f.startsWith('!') ? f.substring(1) : f;
                 const exclude = excludeStr.trim().toLowerCase();
                 if (exclude) {
-                    await db.none(`UPDATE meters SET enabled = false, displayable = false WHERE mqtt_source_id = $1 AND LOWER(identifier) LIKE $2`, [id, `%${exclude}%`]);
+                    if (exclude.endsWith('/')) {
+                        const cleanExclude = exclude.slice(0, -1);
+                        await db.none(
+                            `UPDATE meters 
+                             SET enabled = false, displayable = false 
+                             WHERE mqtt_source_id = $1 
+                               AND (
+                                 LOWER(identifier) = $2
+                                 OR LOWER(identifier) LIKE $3
+                                 OR LOWER(identifier) LIKE $4
+                                 OR LOWER(identifier) LIKE $5
+                               )`,
+                            [
+                                id,
+                                cleanExclude,
+                                cleanExclude + '/%',
+                                '%/' + cleanExclude + '/%',
+                                '%/' + cleanExclude
+                            ]
+                        );
+                    } else {
+                        await db.none(`UPDATE meters SET enabled = false, displayable = false WHERE mqtt_source_id = $1 AND LOWER(identifier) LIKE $2`, [id, `%${exclude}%`]);
+                    }
                 }
             }
         }

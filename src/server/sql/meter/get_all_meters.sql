@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-SELECT DISTINCT ON (identifier) *
+SELECT DISTINCT ON (identifier, mqtt_source_id) *
 FROM meters
 WHERE mqtt_source_id = (
     SELECT COALESCE(
@@ -12,5 +12,6 @@ WHERE mqtt_source_id = (
 
 )
    OR mqtt_source_id IS NULL
-ORDER BY identifier, id DESC;
+ORDER BY identifier, mqtt_source_id, id DESC;
+
 

@@ -15,6 +15,8 @@ import 'react-toastify/dist/ReactToastify.css';
 import Sidebar from './sidebar';
 import Nav from './Nav';
 import InitializingComponent from './router/InitializingComponent';
+import { sseClient } from '../utils/sseClient';
+import { baseApi } from '../redux/api/baseApi';
 
 interface LayoutProps {
 	children?: React.ReactNode | undefined
@@ -58,6 +60,18 @@ export default function AppLayout(props: LayoutProps) {
 		};
 		return () => { window.fetch = origFetch; };
 	}, [dispatch, navigate]);
+
+	// Global listener: when the server registers a new/re-enabled meter via SSE,
+	// invalidate the frontend meter cache so it appears in all selectors immediately.
+	React.useEffect(() => {
+		const unsubscribe = sseClient.subscribe((data) => {
+			if (data === 'new_meter') {
+				dispatch(baseApi.util.invalidateTags(['MeterData']));
+				window.dispatchEvent(new CustomEvent('mqtt-source-switched'));
+			}
+		});
+		return () => unsubscribe();
+	}, [dispatch]);
 
 	const [rolePermissions, setRolePermissions] = React.useState<Record<string, Record<string, boolean>> | null>(null);
 	const [userPermissions, setUserPermissions] = React.useState<Record<number, Record<string, boolean>> | null>(null);

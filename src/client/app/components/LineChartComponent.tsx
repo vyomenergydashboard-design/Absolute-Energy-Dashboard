@@ -42,6 +42,10 @@ export default function LineChartComponent() {
 	const yMax = useAppSelector(selectYMax);
 	const queryTimeInterval = useAppSelector(selectQueryTimeInterval);
 
+	// Track whether the user has *manually* zoomed/panned the Y axis.
+	// When new data arrives we reset this so autoscaling resumes.
+	const userZoomedY = React.useRef(false);
+
 	// Fetch data, and derive plotly points
 	const { data: meterPlotlyData, isFetching: meterIsFetching, refetch: refetchMeter } = readingsApi.useLineQuery(meterArgs,
 		{
@@ -201,6 +205,12 @@ export default function LineChartComponent() {
 		// If we have data, always update
 		if (currentData.length > 0) {
 			setDisplayedData(currentData);
+			// New data arrived from polling/SSE — reset Y zoom lock so the axis autoscales.
+			if (userZoomedY.current) {
+				userZoomedY.current = false;
+				dispatch(setYMin(undefined));
+				dispatch(setYMax(undefined));
+			}
 		}
 		// If we define "no data" but we are NOT fetching, then it's truly empty, so clear
 		else if (!meterIsFetching && !groupIsFetching) {
@@ -262,12 +272,22 @@ export default function LineChartComponent() {
 				dispatch(updateSliderRange(TimeInterval.unbounded()));
 			}
 
-			// Handle Y-Axis changes (Data Range), persists user pan/zoom
-			if (e['yaxis.range[0]'] && e['yaxis.range[1]']) {
-				dispatch(setYMin(e['yaxis.range[0]']));
-				dispatch(setYMax(e['yaxis.range[1]']));
+			// Handle Y-Axis changes (Data Range) — only lock if user explicitly dragged Y axis
+			if (e['yaxis.range[0]'] !== undefined && e['yaxis.range[1]'] !== undefined) {
+				// Only treat as a user zoom if it was accompanied by an X-axis change too,
+				// OR the event does NOT have xaxis keys (pure Y interaction like scroll on Y axis).
+				// This prevents programmatic redraws from locking the Y range.
+				const hasXChange = e['xaxis.range[0]'] !== undefined || e['xaxis.range'] !== undefined || e['xaxis.autorange'] !== undefined;
+				if (!hasXChange) {
+					// Pure Y-axis interaction (e.g. scroll on y-axis) — lock Y range
+					userZoomedY.current = true;
+					dispatch(setYMin(e['yaxis.range[0]']));
+					dispatch(setYMax(e['yaxis.range[1]']));
+				}
+				// If X also changed (box-zoom, pinch, etc.) we allow both axes to autoscale on next data update
 			} else if (e['yaxis.autorange'] === true || (e as any)['autorange'] === true) {
-				// If user double clicks to reset, clear manual ranges
+				// User double-clicked to reset — clear manual ranges
+				userZoomedY.current = false;
 				dispatch(setYMin(undefined));
 				dispatch(setYMax(undefined));
 			}
@@ -478,20 +498,6 @@ export default function LineChartComponent() {
 						displayModeBar: true,
 						displaylogo: false,
 						modeBarButtons: [[
-							{
-								name: 'autoscale',
-								title: translate('autoscale') || 'Autoscale',
-								icon: {
-									width: 24,
-									height: 24,
-									path: 'M4 4h6v2H6.4l4.8 4.8-1.4 1.4L5 7.4V11H4V4zm16 0h-6v2h3.6l-4.8 4.8 1.4 1.4 4.8-4.8V11h2V4zM4 20h6v-2H6.4l4.8-4.8-1.4-1.4L5 16.6V13H4v7zm16 0h-6v-2h3.6l-4.8-4.8 1.4-1.4 4.8 4.8V13h2v7z'
-								},
-								click: function () {
-									dispatch(setYMin(undefined));
-									dispatch(setYMax(undefined));
-									dispatch(changeSliderRange(TimeInterval.unbounded()));
-								}
-							},
 							{
 								name: 'fullscreen',
 								title: translate('fullscreen') || 'Toggle Full Screen',

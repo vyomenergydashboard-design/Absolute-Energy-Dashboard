@@ -153,8 +153,23 @@ async function registerMeterIfNeeded(identifier, sourceId, fullPath = null) {
     }
   }
 
-  // DO NOT mutate existing unit
+  // DO NOT mutate existing unit — but DO re-enable if it was previously filtered out
   if (row) {
+    // If the meter is currently hidden (was previously filtered), restore it.
+    // This is safe because processPayload only calls us AFTER the message has
+    // already passed the active filterList — so the filter for this identifier
+    // has been cleared.
+    const needsRestore = await db.oneOrNone(
+      `SELECT id FROM meters WHERE id = $1 AND (enabled = false OR displayable = false)`,
+      [row.id]
+    );
+    if (needsRestore) {
+      await db.none(
+        `UPDATE meters SET enabled = true, displayable = true WHERE id = $1`,
+        [row.id]
+      );
+      console.log(`MQTT: Re-enabled previously-filtered meter: ${identifier} (id=${row.id})`);
+    }
     return row;
   }
 
@@ -230,9 +245,18 @@ async function processPayload(data, currentKey, currentTopic, sourceId, filterLi
     const lowerCheck = checkPath.toLowerCase();
 
     // Block-list: skip topics matching any exclusion filter
+    const pathSegments = lowerFullPath.split('/');
+    const checkSegments = lowerCheck.split('/');
     for (const exclude of filterList) {
-      if (lowerFullPath.includes(exclude) || lowerCheck.includes(exclude)) {
-        return;
+      if (exclude.endsWith('/')) {
+        const cleanExclude = exclude.slice(0, -1);
+        if (pathSegments.includes(cleanExclude) || checkSegments.includes(cleanExclude)) {
+          return;
+        }
+      } else {
+        if (lowerFullPath.includes(exclude) || lowerCheck.includes(exclude)) {
+          return;
+        }
       }
     }
 
@@ -240,9 +264,15 @@ async function processPayload(data, currentKey, currentTopic, sourceId, filterLi
     const parts = fullPath.split('/');
     const identifier = parts.length >= 2 ? parts.slice(-2).join('/') : fullPath;
 
-    if (!meterMap[identifier]) {
+    const isNewMeter = !meterMap[identifier];
+    if (isNewMeter) {
       console.log(`MQTT (Source ID ${sourceId}): Registering new meter: ${identifier}`);
       meterMap[identifier] = await registerMeterIfNeeded(identifier, sourceId, fullPath);
+      // Notify frontend that meter list has changed (new or re-enabled meter)
+      try {
+        const mqttEmitter = require('./services/mqttEmitter');
+        mqttEmitter.emit('new_meter');
+      } catch (_) {}
     }
 
     const success = await insertReading(meterMap[identifier].id, rawValue);

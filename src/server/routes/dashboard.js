@@ -658,6 +658,7 @@ router.get('/live', (req, res) => {
         isCleanupDone = true;
         clearInterval(keepAliveInterval);
         mqttEmitter.off('new_reading', onNewReading);
+        mqttEmitter.off('new_meter', onNewMeter);
     };
 
     const onNewReading = () => {
@@ -671,6 +672,18 @@ router.get('/live', (req, res) => {
     };
 
     mqttEmitter.on('new_reading', onNewReading);
+
+    const onNewMeter = () => {
+        try {
+            res.write('data: new_meter\n\n');
+            if (res.flush) res.flush();
+        } catch (err) {
+            console.error('[SSE] Error writing new_meter payload, cleaning up connection:', err.message);
+            cleanup();
+        }
+    };
+
+    mqttEmitter.on('new_meter', onNewMeter);
 
     const keepAliveInterval = setInterval(() => {
         try {

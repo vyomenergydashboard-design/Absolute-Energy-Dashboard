@@ -45,9 +45,9 @@ export default function TrendsPage({ selectedDeviceId }: TrendsPageProps = {}) {
 	const [rawData, setRawData] = React.useState<{ meter: any, readings: any[] }[]>([]);
 	const [hoveredTraceIndex, setHoveredTraceIndex] = React.useState<number | null>(null);
 
-	// Compute the current daily billing window: today 6:00 AM IST → next day 6:00 AM IST.
-	// Uses moment.utcOffset(330) so no raw Date arithmetic is needed.
-	const { windowStart, windowEnd } = React.useMemo(() => {
+	// Helper to calculate the current daily billing window: today 6:00 AM IST → next day 6:00 AM IST.
+	// Snaps to 6 AM and shifts based on current wall-clock time.
+	const getCurrentBillingWindow = React.useCallback(() => {
 		const IST = 330; // UTC+05:30 in minutes
 		const nowIst = moment().utcOffset(IST);
 		// Snap to today's 6 AM IST
@@ -94,6 +94,7 @@ export default function TrendsPage({ selectedDeviceId }: TrendsPageProps = {}) {
 		async function load() {
 			if (document.hidden) return; // Pause polling when tab is inactive / in background
 			try {
+				const { windowStart, windowEnd } = getCurrentBillingWindow();
 				// Use the pre-computed 6 AM IST window (UTC ISO strings for the API).
 				// IMPORTANT: use .clone() before .utc() — moment mutates in place and we
 				// need the original IST moment intact for the Plotly x-axis range later.
@@ -116,6 +117,7 @@ export default function TrendsPage({ selectedDeviceId }: TrendsPageProps = {}) {
 				});
 
 				setRawData(processedResults);
+				setError(null);
 				setLoaded(true);
 			} catch (e: any) {
 				setError(e.message ?? String(e));
@@ -124,6 +126,11 @@ export default function TrendsPage({ selectedDeviceId }: TrendsPageProps = {}) {
 		}
 
 		load();
+		
+		// Periodic polling as fallback (every 30 seconds) to handle day rolling and keep data fresh
+		const pollInterval = setInterval(() => {
+			load();
+		}, 30000);
 		
 		// Real-time updates via Shared SSE Client
 		let timeout: NodeJS.Timeout;
@@ -139,13 +146,15 @@ export default function TrendsPage({ selectedDeviceId }: TrendsPageProps = {}) {
 		return () => {
 			unsubscribe();
 			clearTimeout(timeout);
+			clearInterval(pollInterval);
 		};
-	}, [allMeters, settings.dashboardMeterIds, selectedDeviceId, settings.customDashboardDevices]);
+	}, [allMeters, settings.dashboardMeterIds, selectedDeviceId, settings.customDashboardDevices, getCurrentBillingWindow]);
 
 	// Trace generation effect - responds immediately to theme changes
 	React.useEffect(() => {
 		if (rawData.length === 0) return;
 
+		const { windowStart, windowEnd } = getCurrentBillingWindow();
 		// Use wall-clock time represented as UTC milliseconds for client-side filtering
 		const wallClockStartStr = windowStart.format('YYYY-MM-DDTHH:mm:ss');
 		const wallClockEndStr = windowEnd.format('YYYY-MM-DDTHH:mm:ss');
@@ -202,7 +211,7 @@ export default function TrendsPage({ selectedDeviceId }: TrendsPageProps = {}) {
 		}).filter(t => (t.x as any[]).length > 0);
 
 		setData(traces as Partial<Plotly.PlotData>[]);
-	}, [rawData, chartColors]);
+	}, [rawData, chartColors, getCurrentBillingWindow]);
 
 	// Calculate y-axis range based on data for better comparison (avoids starting at 0)
 	const yRange = React.useMemo(() => {
