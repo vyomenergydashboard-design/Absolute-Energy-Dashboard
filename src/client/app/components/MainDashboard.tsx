@@ -358,14 +358,27 @@ export default function DashboardComponents() {
 		};
 		fetchStats();
 		
-		// Real-time updates via Shared SSE Client
+		// Real-time updates via Shared SSE Client (throttled to at most once every 15 seconds)
 		let timeout: NodeJS.Timeout;
+		let lastFetchTime = 0;
 		const unsubscribe = sseClient.subscribe((data) => {
 			if (data === 'new_reading') {
 				clearTimeout(timeout);
-				timeout = setTimeout(() => {
-					fetchStats();
-				}, 1000);
+				const now = Date.now();
+				const cooldown = 15000; // 15 seconds cooldown
+				const timeSinceLastFetch = now - lastFetchTime;
+
+				if (timeSinceLastFetch >= cooldown) {
+					timeout = setTimeout(() => {
+						lastFetchTime = Date.now();
+						fetchStats();
+					}, 1000);
+				} else {
+					timeout = setTimeout(() => {
+						lastFetchTime = Date.now();
+						fetchStats();
+					}, cooldown - timeSinceLastFetch);
+				}
 			}
 		});
 

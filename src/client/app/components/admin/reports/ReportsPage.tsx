@@ -674,8 +674,20 @@ export default function ReportsPage() {
 			const pdf = new jsPDF('p', 'mm', 'a4');
 			const pdfWidth = pdf.internal.pageSize.getWidth();
 			const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+			const pageHeight = pdf.internal.pageSize.getHeight();
 			
-			pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+			let heightLeft = pdfHeight;
+			let position = 0;
+
+			pdf.addImage(imgData, 'PNG', 0, position, pdfWidth, pdfHeight);
+			heightLeft -= pageHeight;
+
+			while (heightLeft >= 0) {
+				position = heightLeft - pdfHeight;
+				pdf.addPage();
+				pdf.addImage(imgData, 'PNG', 0, position, pdfWidth, pdfHeight);
+				heightLeft -= pageHeight;
+			}
 			const pdfBase64 = pdf.output('datauristring');
 
 			const isCut = reportData.type === 'power_cut';
@@ -739,8 +751,20 @@ export default function ReportsPage() {
 			const pdf = new jsPDF('p', 'mm', 'a4');
 			const pdfWidth = pdf.internal.pageSize.getWidth();
 			const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+			const pageHeight = pdf.internal.pageSize.getHeight();
 			
-			pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+			let heightLeft = pdfHeight;
+			let position = 0;
+
+			pdf.addImage(imgData, 'PNG', 0, position, pdfWidth, pdfHeight);
+			heightLeft -= pageHeight;
+
+			while (heightLeft >= 0) {
+				position = heightLeft - pdfHeight;
+				pdf.addPage();
+				pdf.addImage(imgData, 'PNG', 0, position, pdfWidth, pdfHeight);
+				heightLeft -= pageHeight;
+			}
 			const isCut = reportData.type === 'power_cut';
 			const fileName = isCut 
 				? `Outage_Report_${reportData.period.replace(/\s+/g, '_')}_${reportData.meterName.replace(/[^a-z0-9]/gi, '_')}.pdf`

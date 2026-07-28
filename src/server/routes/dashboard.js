@@ -206,74 +206,44 @@ router.get('/stats', async (req, res) => {
         }
 
         const consumptionQuery = `
-            SELECT SUM(latest.reading - first.reading) as total
+            SELECT SUM(latest_reading - first_reading) as total
             FROM (
-                SELECT DISTINCT ON (r.meter_id) r.reading, r.meter_id
-                FROM readings r
-                JOIN meters m ON r.meter_id = m.id
+                SELECT m.id as meter_id,
+                       (SELECT r.reading FROM readings r WHERE r.meter_id = m.id AND r.start_timestamp >= '${startOfMonthISO}' ORDER BY r.start_timestamp ASC LIMIT 1) as first_reading,
+                       (SELECT r.reading FROM readings r WHERE r.meter_id = m.id AND r.start_timestamp > NOW() - INTERVAL '3 days' ORDER BY r.start_timestamp DESC LIMIT 1) as latest_reading
+                FROM meters m
                 JOIN units u ON m.unit_id = u.id
-                WHERE u.name ILIKE '%kwh%' ${budgetMeterFilter} ${sourceFilter}
-                  AND r.start_timestamp >= '${startOfMonthISO}'
-                ORDER BY r.meter_id, r.start_timestamp ASC
-            ) first
-            JOIN (
-                SELECT DISTINCT ON (r.meter_id) r.reading, r.meter_id
-                FROM readings r
-                JOIN meters m ON r.meter_id = m.id
-                JOIN units u ON m.unit_id = u.id
-                WHERE u.name ILIKE '%kwh%' ${budgetMeterFilter} ${sourceFilter}
-                  AND r.start_timestamp > NOW() - INTERVAL '3 days'
-                ORDER BY r.meter_id, r.start_timestamp DESC
-            ) latest ON first.meter_id = latest.meter_id;
+                WHERE u.name ILIKE '%kwh%' ${budgetMeterFilter.replace(/r\.meter_id/g, 'm.id')} ${sourceFilter}
+            ) sub;
         `;
         const consumptionRow = await db.oneOrNone(consumptionQuery);
         const monthlyConsumption = consumptionRow && consumptionRow.total ? parseFloat(consumptionRow.total) : 0;
 
         const selectedKwhConsumptionQuery = `
-            SELECT SUM(latest.reading - first.reading) as total
+            SELECT SUM(latest_reading - first_reading) as total
             FROM (
-                SELECT DISTINCT ON (r.meter_id) r.reading, r.meter_id
-                FROM readings r
-                JOIN meters m ON r.meter_id = m.id
+                SELECT m.id as meter_id,
+                       (SELECT r.reading FROM readings r WHERE r.meter_id = m.id AND r.start_timestamp >= '${startOfMonthISO}' ORDER BY r.start_timestamp ASC LIMIT 1) as first_reading,
+                       (SELECT r.reading FROM readings r WHERE r.meter_id = m.id AND r.start_timestamp > NOW() - INTERVAL '3 days' ORDER BY r.start_timestamp DESC LIMIT 1) as latest_reading
+                FROM meters m
                 JOIN units u ON m.unit_id = u.id
-                WHERE u.name ILIKE '%kwh%' ${meterFilter} ${sourceFilter}
-                  AND r.start_timestamp >= '${startOfMonthISO}'
-                ORDER BY r.meter_id, r.start_timestamp ASC
-            ) first
-            JOIN (
-                SELECT DISTINCT ON (r.meter_id) r.reading, r.meter_id
-                FROM readings r
-                JOIN meters m ON r.meter_id = m.id
-                JOIN units u ON m.unit_id = u.id
-                WHERE u.name ILIKE '%kwh%' ${meterFilter} ${sourceFilter}
-                  AND r.start_timestamp > NOW() - INTERVAL '3 days'
-                ORDER BY r.meter_id, r.start_timestamp DESC
-            ) latest ON first.meter_id = latest.meter_id;
+                WHERE u.name ILIKE '%kwh%' ${meterFilter.replace(/r\.meter_id/g, 'm.id')} ${sourceFilter}
+            ) sub;
         `;
         const selectedKwhConsumptionRow = await db.oneOrNone(selectedKwhConsumptionQuery);
         const selectedKwhMonthlyConsumption = selectedKwhConsumptionRow && selectedKwhConsumptionRow.total ? parseFloat(selectedKwhConsumptionRow.total) : 0;
 
         // Present Unit calculation: same calculation (latest - first reading of the month) for kVAh
         const kvahDiffQuery = `
-            SELECT SUM(latest.reading - first.reading) as total
+            SELECT SUM(latest_reading - first_reading) as total
             FROM (
-                SELECT DISTINCT ON (r.meter_id) r.reading, r.meter_id
-                FROM readings r
-                JOIN meters m ON r.meter_id = m.id
+                SELECT m.id as meter_id,
+                       (SELECT r.reading FROM readings r WHERE r.meter_id = m.id AND r.start_timestamp >= '${startOfMonthISO}' ORDER BY r.start_timestamp ASC LIMIT 1) as first_reading,
+                       (SELECT r.reading FROM readings r WHERE r.meter_id = m.id AND r.start_timestamp > NOW() - INTERVAL '3 days' ORDER BY r.start_timestamp DESC LIMIT 1) as latest_reading
+                FROM meters m
                 JOIN units u ON m.unit_id = u.id
-                WHERE u.name ILIKE '%kvah%' ${kvahMeterFilter} ${sourceFilter}
-                  AND r.start_timestamp >= '${startOfMonthISO}'
-                ORDER BY r.meter_id, r.start_timestamp ASC
-            ) first
-            JOIN (
-                SELECT DISTINCT ON (r.meter_id) r.reading, r.meter_id
-                FROM readings r
-                JOIN meters m ON r.meter_id = m.id
-                JOIN units u ON m.unit_id = u.id
-                WHERE u.name ILIKE '%kvah%' ${kvahMeterFilter} ${sourceFilter}
-                  AND r.start_timestamp > NOW() - INTERVAL '3 days'
-                ORDER BY r.meter_id, r.start_timestamp DESC
-            ) latest ON first.meter_id = latest.meter_id;
+                WHERE u.name ILIKE '%kvah%' ${kvahMeterFilter.replace(/r\.meter_id/g, 'm.id')} ${sourceFilter}
+            ) sub;
         `;
         const kvahDiffRow = await db.oneOrNone(kvahDiffQuery);
         kvahDiff = kvahDiffRow && kvahDiffRow.total ? parseFloat(kvahDiffRow.total) : 0;
