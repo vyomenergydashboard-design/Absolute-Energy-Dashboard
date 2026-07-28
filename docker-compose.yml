@@ -37,8 +37,8 @@ services:
     web:
         # Configuration variables for the app.
         environment:
-            - OED_PRODUCTION=no
-            - NODE_ENV=development
+            - OED_PRODUCTION=yes
+            - NODE_ENV=production
             - OED_SERVER_PORT=3000
             - OED_DB_USER=oed
             - OED_DB_DATABASE=oed
