@@ -371,10 +371,12 @@ router.get('/alert-status', async (req, res) => {
         }
 
         const latestReadingRow = await db.oneOrNone(`
-            SELECT MAX(r.end_timestamp) as last_time
+            SELECT r.start_timestamp as last_time
             FROM readings r
             JOIN meters m ON r.meter_id = m.id
             WHERE m.mqtt_source_id = $1 AND m.enabled = true
+            ORDER BY r.start_timestamp DESC
+            LIMIT 1
         `, [activeId]);
 
         const lastTime = latestReadingRow ? latestReadingRow.last_time : null;
