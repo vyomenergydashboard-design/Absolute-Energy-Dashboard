@@ -18,6 +18,8 @@ const defaultState: CurrentUserState = {
 	token: null
 };
 
+const EMPTY_ARRAY: number[] = [];
+
 export const currentUserSlice = createSlice({
 	name: 'currentUser',
 	initialState: defaultState,
@@ -47,7 +49,7 @@ export const currentUserSlice = createSlice({
 						note: payload.note,
 						email: payload.email,
 						image: payload.image,
-						allowedSourceIds: payload.allowedSourceIds || []
+						allowedSourceIds: payload.allowedSourceIds || EMPTY_ARRAY
 					};
 					state.token = payload.token;
 					setToken(state.token);
@@ -67,7 +69,7 @@ export const currentUserSlice = createSlice({
 
 		},
 		selectAllowedSourceIds: (state): number[] => {
-			return state.profile?.allowedSourceIds || [];
+			return state.profile?.allowedSourceIds || EMPTY_ARRAY;
 		}
 	}
 });

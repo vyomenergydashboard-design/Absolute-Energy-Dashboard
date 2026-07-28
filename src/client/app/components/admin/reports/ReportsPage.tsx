@@ -247,6 +247,16 @@ function calculateTOD(
 const html2canvas = (require('html2canvas') as any);
 const { jsPDF } = (require('jspdf') as any);
 
+function formatDuration(ms: number) {
+	const totalMinutes = Math.floor(ms / 60000);
+	const hours = Math.floor(totalMinutes / 60);
+	const mins = totalMinutes % 60;
+	if (hours > 0) {
+		return `${hours}h ${mins}m`;
+	}
+	return `${mins}m`;
+}
+
 /**
  * @returns radar plotly component
  */
@@ -272,6 +282,7 @@ export default function ReportsPage() {
 	const [error, setError] = React.useState<string>('');
 	const [saving, setSaving] = React.useState(false);
 	const [savedMsg, setSavedMsg] = React.useState<string>('');
+	const [activeReportType, setActiveReportType] = React.useState<'billing' | 'power_cut'>('billing');
 
 	const handleGenerate = async () => {
 		setGenerating(true);
@@ -282,6 +293,149 @@ export default function ReportsPage() {
 			const startTs = new Date(`${startDate}T00:00:00+05:30`).getTime();
 			const from = new Date(startTs - 24 * 3600 * 1000).toISOString();
 			const to = new Date(`${endDate}T23:59:59.999+05:30`).toISOString();
+
+			if (activeReportType === 'power_cut') {
+				if (!selectedMeter) throw new Error('No active meter selected');
+				
+				const gapIntervalMinutes = Number(settings.mqttOfflineAlertIntervalMinutes) || 15;
+				const gapThresholdMs = gapIntervalMinutes * 60 * 1000;
+				
+				const mRes = await fetch(`/api/unitReadings/line/meters/${METER_ID}?timeInterval=${from}_${to}&graphicUnitId=${selectedMeter.defaultGraphicUnit}&pointAccuracy=raw`);
+				if (!mRes.ok) throw new Error('Failed to fetch readings for power cut off analysis.');
+				const mData = await mRes.json();
+				const list = preprocessData(mData[String(METER_ID)] || []);
+				
+				const rangeStartTs = new Date(`${startDate}T00:00:00+05:30`).getTime();
+				const rangeEndTs = new Date(`${endDate}T23:59:59.999+05:30`).getTime();
+				
+				// Cap evaluation range at current time if analyzing today to prevent false future outages
+				const now = Date.now();
+				const evaluationEndTs = Math.min(rangeEndTs, now);
+				const totalPeriodMs = evaluationEndTs - rangeStartTs;
+
+				const outages = [];
+				
+				if (list.length === 0) {
+					// 1. Entire period is offline
+					outages.push({
+						id: 1,
+						start: new Date(rangeStartTs).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
+						end: new Date(evaluationEndTs).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
+						durationMs: totalPeriodMs,
+						durationStr: formatDuration(totalPeriodMs),
+						startTimestamp: rangeStartTs,
+						endTimestamp: evaluationEndTs
+					});
+				} else {
+					// 2. Check beginning boundary gap
+					const firstTs = list[0].startTimestamp;
+					const startGap = firstTs - rangeStartTs;
+					if (startGap > gapThresholdMs) {
+						outages.push({
+							id: outages.length + 1,
+							start: new Date(rangeStartTs).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
+							end: new Date(firstTs).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
+							durationMs: startGap,
+							durationStr: formatDuration(startGap),
+							startTimestamp: rangeStartTs,
+							endTimestamp: firstTs
+						});
+					}
+
+					// 3. Check gaps between consecutive readings
+					for (let i = 0; i < list.length - 1; i++) {
+						const sTs = list[i].startTimestamp;
+						const eTs = list[i+1].startTimestamp;
+						const diff = eTs - sTs;
+						if (diff > gapThresholdMs) {
+							outages.push({
+								id: outages.length + 1,
+								start: new Date(sTs).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
+								end: new Date(eTs).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
+								durationMs: diff,
+								durationStr: formatDuration(diff),
+								startTimestamp: sTs,
+								endTimestamp: eTs
+							});
+						}
+					}
+
+					// 4. Check ending boundary gap (capping at evaluationEndTs)
+					const lastTs = list[list.length - 1].startTimestamp;
+					const endGap = evaluationEndTs - lastTs;
+					if (endGap > gapThresholdMs) {
+						outages.push({
+							id: outages.length + 1,
+							start: new Date(lastTs).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
+							end: new Date(evaluationEndTs).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
+							durationMs: endGap,
+							durationStr: formatDuration(endGap),
+							startTimestamp: lastTs,
+							endTimestamp: evaluationEndTs
+						});
+					}
+				}
+				
+				const totalDowntimeMs = outages.reduce((acc, o) => acc + o.durationMs, 0);
+				
+				const availabilityPct = totalPeriodMs > 0 
+					? Math.max(0, Math.min(100, ((totalPeriodMs - totalDowntimeMs) / totalPeriodMs) * 100))
+					: 100;
+				
+				const avgDurationMs = outages.length > 0 ? (totalDowntimeMs / outages.length) : 0;
+				
+				// Build visual timeline segments
+				const segments = [];
+				let cursor = rangeStartTs;
+				outages.forEach(o => {
+					if (o.startTimestamp > cursor) {
+						segments.push({
+							type: 'online',
+							widthPct: ((o.startTimestamp - cursor) / totalPeriodMs) * 100,
+							startStr: new Date(cursor).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
+							endStr: new Date(o.startTimestamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
+						});
+					}
+					segments.push({
+						type: 'offline',
+						widthPct: (o.durationMs / totalPeriodMs) * 100,
+						startStr: o.start,
+						endStr: o.end
+					});
+					cursor = o.endTimestamp;
+				});
+				if (cursor < evaluationEndTs) {
+					segments.push({
+						type: 'online',
+						widthPct: ((evaluationEndTs - cursor) / totalPeriodMs) * 100,
+						startStr: new Date(cursor).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
+						endStr: new Date(evaluationEndTs).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
+					});
+				}
+
+				setReportData({
+					type: 'power_cut',
+					targetName: adminPreferences.displayTitle || 'Absolute Motion Pvt. Ltd',
+					address: settings.defaultAddress || 'R-601/1 Absolute Motion, Rabale.',
+					activity: settings.defaultActivity || 'Downtime Analysis',
+					meterName: meterName,
+					period: `${new Date(startDate).toLocaleDateString('en-IN')} to ${new Date(endDate).toLocaleDateString('en-IN')}`,
+					billMonth: 'Downtime',
+					generatedAt: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
+					gapThresholdMinutes: gapIntervalMinutes,
+					outages: outages,
+					totalDowntimeStr: formatDuration(totalDowntimeMs),
+					availabilityPct: availabilityPct,
+					mttrStr: formatDuration(avgDurationMs),
+					totalPeriodStr: formatDuration(totalPeriodMs),
+					rawReadingsCount: list.length,
+					userName: userProfile?.username || 'ADMIN',
+					segments: segments,
+					evaluationEndTs: evaluationEndTs
+				});
+				return;
+			}
+
 			// --- Fetch additional meter metrics ---
 			const getSiblingMeter = (tokens: string[]) => {
 				if (!selectedMeter || !allMeters) return null;
@@ -439,6 +593,7 @@ export default function ReportsPage() {
 			const end = new Date(endDate);
 
 			setReportData({
+				type: 'billing',
 				targetName: adminPreferences.displayTitle || 'Absolute Motion Pvt. Ltd',
 				address: settings.defaultAddress || 'R-601/1 Absolute Motion, Rabale.',
 				activity: settings.defaultActivity || 'Energy Metering',
@@ -523,26 +678,27 @@ export default function ReportsPage() {
 			pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
 			const pdfBase64 = pdf.output('datauristring');
 
+			const isCut = reportData.type === 'power_cut';
 			const payload = {
-				billMonth: reportData.billMonth,
+				billMonth: isCut ? 'Downtime' : reportData.billMonth,
 				periodStart: startDate,
 				periodEnd: endDate,
 				meterName: reportData.meterName,
 				targetName: reportData.targetName,
-				totalKvah: reportData.fetchedKvah || 0,
-				totalKwh: reportData.units || 0,
-				energyCharges: reportData.industrialCharges || 0,
-				wheelingCharges: reportData.totalWheeling || 0,
-				todEc: reportData.netTOD || 0,
-				demandCharges: reportData.demandCharges || 0,
-				fac: reportData.totalFAC || 0,
-				electricityDuty: reportData.totalElectricityDuty || 0,
-				taxOnSale: reportData.totalTaxOnSale || 0,
-				excessDemand: reportData.excessDemandCharges || 0,
-				grandTotal: reportData.grandTotal || 0,
-				powerFactor: reportData.powerFactor || 0,
-				billedDemand: reportData.billedDemand || 0,
-				actualDemand: reportData.actualDemand || 0,
+				totalKvah: isCut ? reportData.availabilityPct : (reportData.fetchedKvah || 0),
+				totalKwh: isCut ? reportData.outages?.length : (reportData.units || 0),
+				energyCharges: isCut ? 0 : (reportData.industrialCharges || 0),
+				wheelingCharges: isCut ? 0 : (reportData.totalWheeling || 0),
+				todEc: isCut ? 0 : (reportData.netTOD || 0),
+				demandCharges: isCut ? 0 : (reportData.demandCharges || 0),
+				fac: isCut ? 0 : (reportData.totalFAC || 0),
+				electricityDuty: isCut ? 0 : (reportData.totalElectricityDuty || 0),
+				taxOnSale: isCut ? 0 : (reportData.totalTaxOnSale || 0),
+				excessDemand: isCut ? 0 : (reportData.excessDemandCharges || 0),
+				grandTotal: isCut ? 0 : (reportData.grandTotal || 0),
+				powerFactor: isCut ? 0 : (reportData.powerFactor || 0),
+				billedDemand: isCut ? 0 : (reportData.billedDemand || 0),
+				actualDemand: isCut ? 0 : (reportData.actualDemand || 0),
 				fullReport: reportData,
 				createdBy: reportData.userName,
 				pdfData: pdfBase64
@@ -585,7 +741,10 @@ export default function ReportsPage() {
 			const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
 			
 			pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
-			const fileName = `Bill_Report_${reportData.billMonth.replace(/\s+/g, '_')}_${reportData.meterName.replace(/[^a-z0-9]/gi, '_')}.pdf`;
+			const isCut = reportData.type === 'power_cut';
+			const fileName = isCut 
+				? `Outage_Report_${reportData.period.replace(/\s+/g, '_')}_${reportData.meterName.replace(/[^a-z0-9]/gi, '_')}.pdf`
+				: `Bill_Report_${reportData.billMonth.replace(/\s+/g, '_')}_${reportData.meterName.replace(/[^a-z0-9]/gi, '_')}.pdf`;
 			pdf.save(fileName);
 			setSavedMsg(`✅ Report downloaded: ${fileName}`);
 		} catch (e: any) {
@@ -668,6 +827,40 @@ export default function ReportsPage() {
 
 			<TooltipHelpComponent page='reports' />
 
+			{/* Tabs Navigation */}
+			<div className="no-print" style={{ display: 'flex', gap: '8px', margin: '0 auto 16px', maxWidth: '1000px', borderBottom: isDarkMode ? '1px solid #30363d' : '1px solid #E5E7EB', paddingBottom: '10px' }}>
+				<button 
+					onClick={() => { setReportData(null); setError(''); setActiveReportType('billing'); }} 
+					style={{
+						padding: '8px 16px',
+						borderRadius: '8px',
+						fontWeight: 600,
+						fontSize: '13px',
+						cursor: 'pointer',
+						border: 'none',
+						background: activeReportType === 'billing' ? 'linear-gradient(135deg, #4f46e5, #6366f1)' : 'transparent',
+						color: activeReportType === 'billing' ? '#ffffff' : (isDarkMode ? '#94a3b8' : '#4b5563')
+					}}
+				>
+					Utility Billing Report
+				</button>
+				<button 
+					onClick={() => { setReportData(null); setError(''); setActiveReportType('power_cut'); }} 
+					style={{
+						padding: '8px 16px',
+						borderRadius: '8px',
+						fontWeight: 600,
+						fontSize: '13px',
+						cursor: 'pointer',
+						border: 'none',
+						background: activeReportType === 'power_cut' ? 'linear-gradient(135deg, #4f46e5, #6366f1)' : 'transparent',
+						color: activeReportType === 'power_cut' ? '#ffffff' : (isDarkMode ? '#94a3b8' : '#4b5563')
+					}}
+				>
+					Power Cut Off Report
+				</button>
+			</div>
+
 			{/* Controls */}
 			<div className="no-print mb-4" style={{
 				background: isDarkMode ? '#161b22' : '#fff',
@@ -678,55 +871,82 @@ export default function ReportsPage() {
 				margin: '0 auto 24px'
 			}}>
 				<h3 style={{ fontSize: '16px', fontWeight: '700', marginBottom: '20px', color: isDarkMode ? '#fff' : '#0d2d5e' }}>
-					TOD Report Generator
+					{activeReportType === 'billing' ? 'MSEDCL TOD Billing Extract Generator' : 'Telemetry Gap & Power Cut Off Analyzer'}
 				</h3>
 				<div style={{ display: 'flex', gap: '12px', alignItems: 'flex-end', flexWrap: 'wrap' }}>
 					<div style={{ flex: 1, minWidth: '160px' }}>
 						<label style={{ fontSize: '11px', color: isDarkMode ? '#8b949e' : '#6B7280', display: 'block', marginBottom: '4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Main Meter (Configure in settings)</label>
-						<input type="text" readOnly value={meterName} className="form-control" style={{ fontSize: '12px', background: isDarkMode ? '#0d1117' : '#f7f5f1' }} />
-					</div>
-					<div style={{ flex: 1, minWidth: '160px' }}>
-						<label style={{ fontSize: '11px', color: isDarkMode ? '#8b949e' : '#6B7280', display: 'block', marginBottom: '4px' }}>KVAH Data Source</label>
 						<select
 							className="form-select"
-							value={settings.reportKvahMeterId || ''}
-							onChange={e => updateSettings({ reportKvahMeterId: e.target.value ? Number(e.target.value) : null })}
+							value={METER_ID}
+							onChange={e => updateSettings({ reportMeterId: Number(e.target.value) })}
 							style={{ fontSize: '12px', background: isDarkMode ? '#0d1117' : '#ffffff', color: isDarkMode ? '#e6edf3' : '#000', borderColor: isDarkMode ? '#30363d' : '#ccc' }}
 						>
-							<option value="">Auto-detect KVAH sibling</option>
 							{allMeters?.slice().sort((a, b) => (a.identifier || '').localeCompare(b.identifier || '')).map(m => (
 								<option key={m.id} value={m.id}>{m.name || m.identifier}</option>
 							))}
 						</select>
 					</div>
-					<div style={{ flex: 1, minWidth: '160px' }}>
-						<label style={{ fontSize: '11px', color: isDarkMode ? '#8b949e' : '#6B7280', display: 'block', marginBottom: '4px' }}>KW Data Source</label>
-						<select
-							className="form-select"
-							value={settings.reportKwMeterId || ''}
-							onChange={e => updateSettings({ reportKwMeterId: e.target.value ? Number(e.target.value) : null })}
-							style={{ fontSize: '12px', background: isDarkMode ? '#0d1117' : '#ffffff', color: isDarkMode ? '#e6edf3' : '#000', borderColor: isDarkMode ? '#30363d' : '#ccc' }}
-						>
-							<option value="">Auto-detect KW sibling</option>
-							{allMeters?.slice().sort((a, b) => (a.identifier || '').localeCompare(b.identifier || '')).map(m => (
-								<option key={m.id} value={m.id}>{m.name || m.identifier}</option>
-							))}
-						</select>
-					</div>
-					<div style={{ flex: 1, minWidth: '160px' }}>
-						<label style={{ fontSize: '11px', color: isDarkMode ? '#8b949e' : '#6B7280', display: 'block', marginBottom: '4px' }}>KVA Data Source</label>
-						<select
-							className="form-select"
-							value={settings.reportKvaMeterId || ''}
-							onChange={e => updateSettings({ reportKvaMeterId: e.target.value ? Number(e.target.value) : null })}
-							style={{ fontSize: '12px', background: isDarkMode ? '#0d1117' : '#ffffff', color: isDarkMode ? '#e6edf3' : '#000', borderColor: isDarkMode ? '#30363d' : '#ccc' }}
-						>
-							<option value="">Auto-detect KVA sibling</option>
-							{allMeters?.slice().sort((a, b) => (a.identifier || '').localeCompare(b.identifier || '')).map(m => (
-								<option key={m.id} value={m.id}>{m.name || m.identifier}</option>
-							))}
-						</select>
-					</div>
+					{activeReportType === 'billing' && (
+						<>
+							<div style={{ flex: 1, minWidth: '160px' }}>
+								<label style={{ fontSize: '11px', color: isDarkMode ? '#8b949e' : '#6B7280', display: 'block', marginBottom: '4px' }}>KVAH Data Source</label>
+								<select
+									className="form-select"
+									value={settings.reportKvahMeterId || ''}
+									onChange={e => updateSettings({ reportKvahMeterId: e.target.value ? Number(e.target.value) : null })}
+									style={{ fontSize: '12px', background: isDarkMode ? '#0d1117' : '#ffffff', color: isDarkMode ? '#e6edf3' : '#000', borderColor: isDarkMode ? '#30363d' : '#ccc' }}
+								>
+									<option value="">Auto-detect KVAH sibling</option>
+									{allMeters?.slice().sort((a, b) => (a.identifier || '').localeCompare(b.identifier || '')).map(m => (
+										<option key={m.id} value={m.id}>{m.name || m.identifier}</option>
+									))}
+								</select>
+							</div>
+							<div style={{ flex: 1, minWidth: '160px' }}>
+								<label style={{ fontSize: '11px', color: isDarkMode ? '#8b949e' : '#6B7280', display: 'block', marginBottom: '4px' }}>KW Data Source</label>
+								<select
+									className="form-select"
+									value={settings.reportKwMeterId || ''}
+									onChange={e => updateSettings({ reportKwMeterId: e.target.value ? Number(e.target.value) : null })}
+									style={{ fontSize: '12px', background: isDarkMode ? '#0d1117' : '#ffffff', color: isDarkMode ? '#e6edf3' : '#000', borderColor: isDarkMode ? '#30363d' : '#ccc' }}
+								>
+									<option value="">Auto-detect KW sibling</option>
+									{allMeters?.slice().sort((a, b) => (a.identifier || '').localeCompare(b.identifier || '')).map(m => (
+										<option key={m.id} value={m.id}>{m.name || m.identifier}</option>
+									))}
+								</select>
+							</div>
+							<div style={{ flex: 1, minWidth: '160px' }}>
+								<label style={{ fontSize: '11px', color: isDarkMode ? '#8b949e' : '#6B7280', display: 'block', marginBottom: '4px' }}>KVA Data Source</label>
+								<select
+									className="form-select"
+									value={settings.reportKvaMeterId || ''}
+									onChange={e => updateSettings({ reportKvaMeterId: e.target.value ? Number(e.target.value) : null })}
+									style={{ fontSize: '12px', background: isDarkMode ? '#0d1117' : '#ffffff', color: isDarkMode ? '#e6edf3' : '#000', borderColor: isDarkMode ? '#30363d' : '#ccc' }}
+								>
+									<option value="">Auto-detect KVA sibling</option>
+									{allMeters?.slice().sort((a, b) => (a.identifier || '').localeCompare(b.identifier || '')).map(m => (
+										<option key={m.id} value={m.id}>{m.name || m.identifier}</option>
+									))}
+								</select>
+							</div>
+						</>
+					)}
+					{activeReportType === 'power_cut' && (
+						<div style={{ flex: 1, minWidth: '180px' }}>
+							<label style={{ fontSize: '11px', color: isDarkMode ? '#8b949e' : '#6B7280', display: 'block', marginBottom: '4px' }}>
+								Gap Detection Interval (Minutes)
+							</label>
+							<input
+								type="number"
+								className="form-control"
+								value={settings.mqttOfflineAlertIntervalMinutes || 15}
+								onChange={e => updateSettings({ mqttOfflineAlertIntervalMinutes: Number(e.target.value) })}
+								style={{ fontSize: '12px', background: isDarkMode ? '#0d1117' : '#ffffff', color: isDarkMode ? '#e6edf3' : '#000', borderColor: isDarkMode ? '#30363d' : '#ccc' }}
+							/>
+						</div>
+					)}
 					<div style={{ minWidth: '130px' }}>
 						<label style={{ fontSize: '11px', color: isDarkMode ? '#8b949e' : '#6B7280', display: 'block', marginBottom: '4px' }}>From</label>
 						<input type="date" className="form-control" value={startDate} onChange={e => setStartDate(e.target.value)} style={{ fontSize: '12px' }} />
@@ -738,7 +958,7 @@ export default function ReportsPage() {
 					<div>
 						<button className="btn btn-primary" onClick={handleGenerate} disabled={generating}
 							style={{ padding: '8px 20px', fontWeight: '600', fontSize: '12px', whiteSpace: 'nowrap' }}>
-							{generating ? 'Processing...' : 'Generate Bill Extract'}
+							{generating ? 'Processing...' : (activeReportType === 'billing' ? 'Generate Bill Extract' : 'Generate Outage Report')}
 						</button>
 					</div>
 				</div>
@@ -758,12 +978,160 @@ export default function ReportsPage() {
 			{generating && (
 				<div style={{ textAlign: 'center', padding: '80px 0' }}>
 					<div className="spinner-border text-primary" role="status"></div>
-					<p style={{ marginTop: '20px', color: isDarkMode ? '#8b949e' : '#6B7280' }}>Fetching meter data &amp; calculating TOD charges...</p>
+					<p style={{ marginTop: '20px', color: isDarkMode ? '#8b949e' : '#6B7280' }}>Fetching meter data &amp; calculations...</p>
 				</div>
 			)}
 
-			{/* Bill Report */}
-			{reportData && (
+			{/* Outage Analysis Report Layout */}
+			{reportData && reportData.type === 'power_cut' && (
+				<div className="bill-page shadow-lg" id="bill-print-area" style={{ padding: '24px', background: '#ffffff', color: '#000000' }}>
+					{/* Professional Header with Logo */}
+					<div style={{ display: 'flex', alignItems: 'center', padding: '12px 20px', border: '1px solid #000', borderBottom: 'none' }}>
+						<img src="abs-logo.png" alt="Absolute Logo" style={{ height: '45px', objectFit: 'contain' }} />
+						<div style={{ flex: 1, textAlign: 'center', paddingRight: '45px' }}>
+							<h1 style={{ margin: 0, fontSize: '22px', fontWeight: 'bold', color: '#0d2d5e', letterSpacing: '1px' }}>
+								{reportData.targetName}
+							</h1>
+							<p style={{ margin: 0, fontSize: '10px', color: '#666', fontWeight: '600', textTransform: 'uppercase' }}>
+								Downtime &amp; Power Cut Off Analysis Report
+							</p>
+						</div>
+					</div>
+
+					{/* Metadata Row */}
+					<div className="consumer-section">
+						<div className="consumer-left">
+							<div className="info-row"><span className="info-label">Meter Name :</span><span>{reportData.meterName}</span></div>
+							<div className="info-row"><span className="info-label">Activity :</span><span>{reportData.activity}</span></div>
+							<div className="info-row"><span className="info-label">Address :</span><span>{reportData.address}</span></div>
+						</div>
+						<div className="consumer-right">
+							<div className="info-row"><span className="info-label">Period Analyzed :</span><span>{reportData.period}</span></div>
+							<div className="info-row"><span className="info-label">Generated On :</span><span>{reportData.generatedAt}</span></div>
+							<div className="info-row"><span className="info-label">Generated By :</span><span>{reportData.userName}</span></div>
+						</div>
+					</div>
+
+					{/* Stats Cards Section */}
+					<div className="section-title">DOWNTIME &amp; AVAILABILITY METRICS</div>
+					<div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', border: '1px solid #000', borderTop: 'none', padding: '12px', gap: '12px', background: '#f8fafc' }}>
+						<div style={{ border: '1px solid #ccc', borderRadius: '8px', padding: '10px', textAlign: 'center', background: '#fff' }}>
+							<div style={{ fontSize: '10px', color: '#666', fontWeight: 'bold' }}>SYSTEM AVAILABILITY</div>
+							<div style={{ fontSize: '20px', fontWeight: 'bold', color: reportData.availabilityPct > 99 ? '#10b981' : (reportData.availabilityPct > 95 ? '#f59e0b' : '#ef4444'), marginTop: '4px' }}>
+								{reportData.availabilityPct.toFixed(3)}%
+							</div>
+						</div>
+						<div style={{ border: '1px solid #ccc', borderRadius: '8px', padding: '10px', textAlign: 'center', background: '#fff' }}>
+							<div style={{ fontSize: '10px', color: '#666', fontWeight: 'bold' }}>TOTAL DOWNTIME</div>
+							<div style={{ fontSize: '20px', fontWeight: 'bold', color: '#0d2d5e', marginTop: '4px' }}>
+								{reportData.totalDowntimeStr}
+							</div>
+						</div>
+						<div style={{ border: '1px solid #ccc', borderRadius: '8px', padding: '10px', textAlign: 'center', background: '#fff' }}>
+							<div style={{ fontSize: '10px', color: '#666', fontWeight: 'bold' }}>TOTAL POWER CUTS</div>
+							<div style={{ fontSize: '20px', fontWeight: 'bold', color: '#0d2d5e', marginTop: '4px' }}>
+								{reportData.outages.length} Events
+							</div>
+						</div>
+						<div style={{ border: '1px solid #ccc', borderRadius: '8px', padding: '10px', textAlign: 'center', background: '#fff' }}>
+							<div style={{ fontSize: '9px', color: '#666', fontWeight: 'bold' }}>MEAN TIME TO RESTORE (MTTR)</div>
+							<div style={{ fontSize: '20px', fontWeight: 'bold', color: '#0d2d5e', marginTop: '4px' }}>
+								{reportData.mttrStr}
+							</div>
+						</div>
+					</div>
+
+					{/* Visual Timeline Section */}
+					<div className="section-title">AVAILABILITY TIMELINE TRACK</div>
+					<div style={{ border: '1px solid #000', borderTop: 'none', padding: '16px 12px', background: '#fff' }}>
+						<div style={{ display: 'flex', width: '100%', height: '24px', borderRadius: '4px', overflow: 'hidden', border: '1px solid #ccc', background: '#ef4444' }}>
+							{reportData.segments.map((seg: any, idx: number) => (
+								<div 
+									key={idx} 
+									style={{ 
+										width: `${seg.widthPct}%`, 
+										height: '100%', 
+										backgroundColor: seg.type === 'online' ? '#10b981' : '#ef4444',
+										cursor: 'pointer'
+									}}
+									title={`${seg.type.toUpperCase()}: ${seg.startStr} - ${seg.endStr}`}
+								/>
+							))}
+						</div>
+						<div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '9px', color: '#666', marginTop: '4px' }}>
+							<span>{startDate} 12:00 AM</span>
+							<div style={{ display: 'flex', gap: '12px' }}>
+								<span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}><span style={{ display: 'inline-block', width: '8px', height: '8px', backgroundColor: '#10b981', borderRadius: '50%' }}></span>Online</span>
+								<span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}><span style={{ display: 'inline-block', width: '8px', height: '8px', backgroundColor: '#ef4444', borderRadius: '50%' }}></span>Power Cut (No Telemetry)</span>
+							</div>
+							<span>{endDate} {new Date(reportData.evaluationEndTs).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })}</span>
+						</div>
+					</div>
+
+					{/* Outage list table */}
+					<div className="section-title">DETAILED OUTAGE EVENTS LOG</div>
+					<table className="data-table">
+						<thead>
+							<tr>
+								<th style={{ width: '80px', textAlign: 'center' }}>Event ID</th>
+								<th style={{ textAlign: 'left' }}>Outage Start Time (IST)</th>
+								<th style={{ textAlign: 'left' }}>Power Restoration Time (IST)</th>
+								<th style={{ width: '120px', textAlign: 'right' }}>Downtime Duration</th>
+							</tr>
+						</thead>
+						<tbody>
+							{reportData.outages.length === 0 ? (
+								<tr>
+									<td colSpan={4} style={{ textAlign: 'center', padding: '16px', color: '#666' }}>
+										✅ Perfect Uptime: No power cut-offs or telemetry gaps detected for the selected period.
+									</td>
+								</tr>
+							) : (
+								reportData.outages.map((o: any, idx: number) => (
+									<tr key={idx}>
+										<td style={{ textAlign: 'center', fontWeight: 'bold' }}>#{o.id}</td>
+										<td style={{ textAlign: 'left' }}>{o.start}</td>
+										<td style={{ textAlign: 'left' }}>{o.end}</td>
+										<td style={{ textAlign: 'right', fontWeight: 'bold', color: '#e30613' }}>{o.durationStr}</td>
+									</tr>
+								))
+							)}
+						</tbody>
+					</table>
+					
+					{/* Save and Download Buttons */}
+					<div className="no-print mt-4 pb-4 px-4" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
+						<div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
+							<button 
+								className="btn btn-dark" 
+								onClick={handleDownloadReport} 
+								disabled={saving}
+								style={{ minWidth: '180px' }}
+							>
+								<span className="material-symbols-rounded align-middle me-2">{(saving && savedMsg.includes('download')) ? 'hourglass_top' : 'download'}</span>
+								{(saving && savedMsg.includes('download')) ? 'Generating...' : 'Download PDF'}
+							</button>
+							<button
+								className="btn btn-success"
+								onClick={handleSaveReport}
+								disabled={saving}
+								style={{ minWidth: '180px' }}
+							>
+								<span className="material-symbols-rounded align-middle me-2">{(saving && !savedMsg.includes('download')) ? 'hourglass_top' : 'save'}</span>
+								{(saving && !savedMsg.includes('download')) ? 'Saving...' : 'Save Report'}
+							</button>
+						</div>
+						{savedMsg && (
+							<div style={{ fontSize: '13px', color: savedMsg.startsWith('✅') ? '#22c55e' : '#ef4444', fontWeight: 500 }}>
+								{savedMsg}
+							</div>
+						)}
+					</div>
+				</div>
+			)}
+
+			{/* Bill Report Output */}
+			{reportData && reportData.type === 'billing' && (
 				<div className="bill-page shadow-lg" id="bill-print-area">
 					{/* Professional Header with Logo */}
 					<div style={{ display: 'flex', alignItems: 'center', padding: '12px 20px', border: '1px solid #000', borderBottom: 'none' }}>

@@ -2,6 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+
 /*
 Simplified views that return RAW values without time-based scaling or conversions.
 */
@@ -146,7 +148,6 @@ hourly_readings_unit
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_unique_hourly_readings_unit ON hourly_readings_unit (meter_id, time_interval);
 CREATE INDEX IF NOT EXISTS idx_hourly_readings_unit ON hourly_readings_unit USING GIST(time_interval, meter_id);
-CREATE EXTENSION IF NOT EXISTS btree_gist;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_unique_daily_readings_unit ON daily_readings_unit (meter_id, time_interval);
 CREATE INDEX IF NOT EXISTS idx_daily_readings_unit ON daily_readings_unit USING GIST(time_interval, meter_id);
 

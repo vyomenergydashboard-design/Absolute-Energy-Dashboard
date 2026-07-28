@@ -36,7 +36,7 @@ async function loadArrayInput(dataRows, meterID, mapRowToModel, timeSort, readin
 	cumulativeReset, cumulativeResetStart, cumulativeResetEnd, readingGap, readingLengthVariation, isEndOnly,
 	shouldUpdate, conditionSet, conn, honorDst = false, relaxedParsing = false, useMeterZone = false, warnOnCumulativeReset = false) {
 	// Get the reading, then process them for acceptance and finally insert into the DB.
-	readingsArray = dataRows.map(mapRowToModel);
+	const readingsArray = dataRows.map(mapRowToModel);
 	let { result: readingsToInsert, isAllReadingsOk, msgTotal } = await processData(readingsArray, meterID, timeSort, readingRepetition,
 		isCumulative, cumulativeReset, cumulativeResetStart, cumulativeResetEnd, readingGap, readingLengthVariation, isEndOnly,
 		conditionSet, conn, honorDst, relaxedParsing, useMeterZone, warnOnCumulativeReset);

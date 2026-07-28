@@ -175,7 +175,7 @@ export default function DashboardComponents() {
 			}
 		};
 		fetchMqttContext();
-	}, [isAdmin, isLoggedIn, allowedSourceIds]);
+	}, [isAdmin, isLoggedIn, allowedSourceIds.join(',')]);
 
 	const handleSwitchSource = async (id: number) => {
 		try {

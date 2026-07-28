@@ -1,0 +1,1 @@
+/usr/lib/postgresql/15/bin/postgres "-c" "autovacuum_naptime=300s" "-c" "autovacuum_vacuum_scale_factor=0.2" "-c" "autovacuum_analyze_scale_factor=0.1" "-c" "autovacuum_vacuum_cost_delay=100ms" "-c" "autovacuum_vacuum_cost_limit=100" "-c" "shared_buffers=128MB" "-c" "work_mem=4MB" "-c" "maintenance_work_mem=64MB"
