@@ -200,19 +200,58 @@ async function registerMeterIfNeeded(identifier, sourceId, fullPath = null) {
    READINGS
 ===================================================== */
 
-async function insertReading(meterId, value) {
+function parseMsgTimestamp(val) {
+  if (val === null || val === undefined) return null;
+  
+  if (typeof val === 'number') {
+    const ms = val < 30000000000 ? val * 1000 : val;
+    const d = new Date(ms);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  
+  if (typeof val === 'string') {
+    const d = new Date(val);
+    if (!isNaN(d.getTime())) {
+      return d;
+    }
+    
+    const num = Number(val);
+    if (!isNaN(num)) {
+      const ms = num < 30000000000 ? num * 1000 : num;
+      const d2 = new Date(ms);
+      return isNaN(d2.getTime()) ? null : d2;
+    }
+  }
+  
+  return null;
+}
+
+async function insertReading(meterId, value, timestamp = null) {
   const db = getConnection();
   try {
-    await db.none(
-      `INSERT INTO readings
-        (meter_id, reading, start_timestamp, end_timestamp)
-       VALUES
-        ($1, $2,
-         clock_timestamp() - INTERVAL '1 second',
-         clock_timestamp())
-       ON CONFLICT (meter_id, start_timestamp) DO NOTHING`,
-      [meterId, value]
-    );
+    if (timestamp) {
+      const startTs = new Date(timestamp);
+      const endTs = new Date(startTs.getTime() + 1000);
+      await db.none(
+        `INSERT INTO readings
+          (meter_id, reading, start_timestamp, end_timestamp)
+         VALUES
+          ($1, $2, $3, $4)
+         ON CONFLICT (meter_id, start_timestamp) DO NOTHING`,
+        [meterId, value, startTs, endTs]
+      );
+    } else {
+      await db.none(
+        `INSERT INTO readings
+          (meter_id, reading, start_timestamp, end_timestamp)
+         VALUES
+          ($1, $2,
+           clock_timestamp() - INTERVAL '1 second',
+           clock_timestamp())
+         ON CONFLICT (meter_id, start_timestamp) DO NOTHING`,
+        [meterId, value]
+      );
+    }
     return true;
   } catch (err) {
     if (err.message && err.message.includes('foreign key constraint "readings_meter_id_fkey"')) {
@@ -234,7 +273,7 @@ let refreshTimer = null;
 let hasNewReadings = false;
 let isRefreshing = false;
 
-async function processPayload(data, currentKey, currentTopic, sourceId, filterList, meterMap) {
+async function processPayload(data, currentKey, currentTopic, sourceId, filterList, meterMap, msgTimestamp = null) {
   if (data === null || data === undefined) return;
 
   if (typeof data === 'number' || (typeof data === 'string' && !isNaN(Number(data)) && data.trim() !== '')) {
@@ -275,7 +314,7 @@ async function processPayload(data, currentKey, currentTopic, sourceId, filterLi
       } catch (_) {}
     }
 
-    const success = await insertReading(meterMap[identifier].id, rawValue);
+    const success = await insertReading(meterMap[identifier].id, rawValue, msgTimestamp);
 
     if (!success) {
       // Cache is stale — meter was deleted from DB
@@ -288,12 +327,55 @@ async function processPayload(data, currentKey, currentTopic, sourceId, filterLi
 
   if (Array.isArray(data)) {
     for (let i = 0; i < data.length; i++) {
-      await processPayload(data[i], currentKey ? `${currentKey}[${i}]` : `[${i}]`, currentTopic, sourceId, filterList, meterMap);
+      await processPayload(data[i], currentKey ? `${currentKey}[${i}]` : `[${i}]`, currentTopic, sourceId, filterList, meterMap, msgTimestamp);
     }
   } else if (typeof data === 'object') {
+    // 1. Detect if this object contains a timestamp property at its level
+    let foundTsVal = null;
+    let foundTsKey = null;
+    
+    // We search for standard timestamp keys
+    const TS_KEYS = ['start_timestamp', 'end_timestamp', 'flexem_timestamp', 'timestamp', 'time', 'epoch'];
+    for (const tk of TS_KEYS) {
+      const actualKey = Object.keys(data).find(k => k.toLowerCase() === tk);
+      if (actualKey !== undefined) {
+        const parsed = parseMsgTimestamp(data[actualKey]);
+        if (parsed !== null) {
+          foundTsVal = parsed;
+          foundTsKey = actualKey;
+          break;
+        }
+      }
+    }
+    
+    // Suffix checks if no exact match found
+    if (foundTsVal === null) {
+      for (const [k, v] of Object.entries(data)) {
+        const lowerK = k.toLowerCase();
+        if (lowerK.includes('timestamp') || lowerK.includes('time')) {
+          const parsed = parseMsgTimestamp(v);
+          if (parsed !== null) {
+            foundTsVal = parsed;
+            foundTsKey = k;
+            break;
+          }
+        }
+      }
+    }
+
+    const currentMsgTimestamp = foundTsVal !== null ? foundTsVal : msgTimestamp;
+
+    // 2. Process all keys, skipping the detected timestamp key (or any timestamp key)
     for (const [key, val] of Object.entries(data)) {
+      if (key === foundTsKey) continue;
+      
+      const lowerKey = key.toLowerCase();
+      if (lowerKey === 'start_timestamp' || lowerKey === 'end_timestamp' || lowerKey === 'flexem_timestamp' || lowerKey === 'timestamp' || lowerKey === 'epoch') {
+        continue;
+      }
+
       const newKey = currentKey ? `${currentKey}/${key}` : key;
-      await processPayload(val, newKey, currentTopic, sourceId, filterList, meterMap);
+      await processPayload(val, newKey, currentTopic, sourceId, filterList, meterMap, currentMsgTimestamp);
     }
   }
 }
