@@ -200,19 +200,32 @@ async function registerMeterIfNeeded(identifier, sourceId, fullPath = null) {
    READINGS
 ===================================================== */
 
-async function insertReading(meterId, value) {
+async function insertReading(meterId, value, timestamp = null) {
   const db = getConnection();
   try {
-    await db.none(
-      `INSERT INTO readings
-        (meter_id, reading, start_timestamp, end_timestamp)
-       VALUES
-        ($1, $2,
-         clock_timestamp() - INTERVAL '1 second',
-         clock_timestamp())
-       ON CONFLICT (meter_id, start_timestamp) DO NOTHING`,
-      [meterId, value]
-    );
+    if (timestamp) {
+      const endTs = new Date(timestamp);
+      const startTs = new Date(endTs.getTime() - 1000);
+      await db.none(
+        `INSERT INTO readings
+          (meter_id, reading, start_timestamp, end_timestamp)
+         VALUES
+          ($1, $2, $3, $4)
+         ON CONFLICT (meter_id, start_timestamp) DO NOTHING`,
+        [meterId, value, startTs, endTs]
+      );
+    } else {
+      await db.none(
+        `INSERT INTO readings
+          (meter_id, reading, start_timestamp, end_timestamp)
+         VALUES
+          ($1, $2,
+           clock_timestamp() - INTERVAL '1 second',
+           clock_timestamp())
+         ON CONFLICT (meter_id, start_timestamp) DO NOTHING`,
+        [meterId, value]
+      );
+    }
     return true;
   } catch (err) {
     if (err.message && err.message.includes('foreign key constraint "readings_meter_id_fkey"')) {
@@ -234,7 +247,7 @@ let refreshTimer = null;
 let hasNewReadings = false;
 let isRefreshing = false;
 
-async function processPayload(data, currentKey, currentTopic, sourceId, filterList, meterMap) {
+async function processPayload(data, currentKey, currentTopic, sourceId, filterList, meterMap, msgTimestamp = null) {
   if (data === null || data === undefined) return;
 
   if (typeof data === 'number' || (typeof data === 'string' && !isNaN(Number(data)) && data.trim() !== '')) {
@@ -243,6 +256,21 @@ async function processPayload(data, currentKey, currentTopic, sourceId, filterLi
     const checkPath = currentKey ? currentKey : currentTopic;
     const lowerFullPath = fullPath.toLowerCase();
     const lowerCheck = checkPath.toLowerCase();
+
+    // Check if the current leaf key itself is a timestamp key.
+    // E.g., if the key contains 'timestamp' or 'time', or is 'ts' or 'date', we skip it.
+    const pathParts = currentKey ? currentKey.split('/') : [];
+    const lastPart = pathParts.length > 0 ? pathParts[pathParts.length - 1].toLowerCase() : '';
+    if (
+      lastPart === 'timestamp' ||
+      lastPart === 'ts' ||
+      lastPart === 'time' ||
+      lastPart === 'date' ||
+      lastPart.includes('timestamp') ||
+      lastPart.includes('time')
+    ) {
+      return;
+    }
 
     // Block-list: skip topics matching any exclusion filter
     const pathSegments = lowerFullPath.split('/');
@@ -275,7 +303,7 @@ async function processPayload(data, currentKey, currentTopic, sourceId, filterLi
       } catch (_) {}
     }
 
-    const success = await insertReading(meterMap[identifier].id, rawValue);
+    const success = await insertReading(meterMap[identifier].id, rawValue, msgTimestamp);
 
     if (!success) {
       // Cache is stale — meter was deleted from DB
@@ -288,12 +316,44 @@ async function processPayload(data, currentKey, currentTopic, sourceId, filterLi
 
   if (Array.isArray(data)) {
     for (let i = 0; i < data.length; i++) {
-      await processPayload(data[i], currentKey ? `${currentKey}[${i}]` : `[${i}]`, currentTopic, sourceId, filterList, meterMap);
+      await processPayload(data[i], currentKey ? `${currentKey}[${i}]` : `[${i}]`, currentTopic, sourceId, filterList, meterMap, msgTimestamp);
     }
   } else if (typeof data === 'object') {
+    // 1. Search if this object has any timestamp key
+    let currentTimestamp = msgTimestamp;
+    const tsKey = Object.keys(data).find(k => {
+      const lk = k.toLowerCase();
+      return (
+        lk === 'timestamp' ||
+        lk === 'ts' ||
+        lk === 'time' ||
+        lk === 'date' ||
+        lk.includes('timestamp') ||
+        lk.includes('time')
+      );
+    });
+    if (tsKey) {
+      const tsVal = data[tsKey];
+      let parsedDate = null;
+      if (typeof tsVal === 'number') {
+        // If it's a Unix epoch timestamp (seconds or milliseconds)
+        if (tsVal < 100000000000) {
+          parsedDate = new Date(tsVal * 1000);
+        } else {
+          parsedDate = new Date(tsVal);
+        }
+      } else if (typeof tsVal === 'string') {
+        parsedDate = new Date(tsVal);
+      }
+      if (parsedDate && !isNaN(parsedDate.getTime())) {
+        currentTimestamp = parsedDate;
+      }
+    }
+
+    // 2. Loop through the entries of the object
     for (const [key, val] of Object.entries(data)) {
       const newKey = currentKey ? `${currentKey}/${key}` : key;
-      await processPayload(val, newKey, currentTopic, sourceId, filterList, meterMap);
+      await processPayload(val, newKey, currentTopic, sourceId, filterList, meterMap, currentTimestamp);
     }
   }
 }
@@ -488,8 +548,12 @@ async function startMqttClient() {
 }
 
 // Automatically start on require
-startMqttClient();
+if (process.env.NODE_ENV !== 'test') {
+  startMqttClient();
+}
 
 module.exports = {
-  startMqttClient
+  startMqttClient,
+  processPayload,
+  insertReading
 };
