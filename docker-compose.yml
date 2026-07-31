@@ -12,6 +12,7 @@ services:
     # Database service. It's PostgreSQL, see the
     # Dockerfile in ./database
     database:
+        container_name: absolute_energy_database
         networks:
             - oed_net
         build: ./containers/database/
@@ -35,6 +36,7 @@ services:
         # from the host machine.
         # Web service runs Node
     web:
+        container_name: absolute_energy_web
         # Configuration variables for the app.
         environment:
             - OED_PRODUCTION=yes
@@ -103,6 +105,7 @@ services:
 
         # Cypress testing service
     cypress:
+        container_name: absolute_energy_cypress
         image: cypress/included
         profiles:
             - ui-testing

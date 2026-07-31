@@ -200,12 +200,38 @@ async function registerMeterIfNeeded(identifier, sourceId, fullPath = null) {
    READINGS
 ===================================================== */
 
+function parseMsgTimestamp(val) {
+  if (val === null || val === undefined) return null;
+  
+  if (typeof val === 'number') {
+    const ms = val < 30000000000 ? val * 1000 : val;
+    const d = new Date(ms);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  
+  if (typeof val === 'string') {
+    const d = new Date(val);
+    if (!isNaN(d.getTime())) {
+      return d;
+    }
+    
+    const num = Number(val);
+    if (!isNaN(num)) {
+      const ms = num < 30000000000 ? num * 1000 : num;
+      const d2 = new Date(ms);
+      return isNaN(d2.getTime()) ? null : d2;
+    }
+  }
+  
+  return null;
+}
+
 async function insertReading(meterId, value, timestamp = null) {
   const db = getConnection();
   try {
     if (timestamp) {
-      const endTs = new Date(timestamp);
-      const startTs = new Date(endTs.getTime() - 1000);
+      const startTs = new Date(timestamp);
+      const endTs = new Date(startTs.getTime() + 1000);
       await db.none(
         `INSERT INTO readings
           (meter_id, reading, start_timestamp, end_timestamp)
@@ -319,41 +345,52 @@ async function processPayload(data, currentKey, currentTopic, sourceId, filterLi
       await processPayload(data[i], currentKey ? `${currentKey}[${i}]` : `[${i}]`, currentTopic, sourceId, filterList, meterMap, msgTimestamp);
     }
   } else if (typeof data === 'object') {
-    // 1. Search if this object has any timestamp key
-    let currentTimestamp = msgTimestamp;
-    const tsKey = Object.keys(data).find(k => {
-      const lk = k.toLowerCase();
-      return (
-        lk === 'timestamp' ||
-        lk === 'ts' ||
-        lk === 'time' ||
-        lk === 'date' ||
-        lk.includes('timestamp') ||
-        lk.includes('time')
-      );
-    });
-    if (tsKey) {
-      const tsVal = data[tsKey];
-      let parsedDate = null;
-      if (typeof tsVal === 'number') {
-        // If it's a Unix epoch timestamp (seconds or milliseconds)
-        if (tsVal < 100000000000) {
-          parsedDate = new Date(tsVal * 1000);
-        } else {
-          parsedDate = new Date(tsVal);
+    // 1. Detect if this object contains a timestamp property at its level
+    let foundTsVal = null;
+    let foundTsKey = null;
+    
+    // We search for standard timestamp keys
+    const TS_KEYS = ['start_timestamp', 'end_timestamp', 'flexem_timestamp', 'timestamp', 'time', 'epoch'];
+    for (const tk of TS_KEYS) {
+      const actualKey = Object.keys(data).find(k => k.toLowerCase() === tk);
+      if (actualKey !== undefined) {
+        const parsed = parseMsgTimestamp(data[actualKey]);
+        if (parsed !== null) {
+          foundTsVal = parsed;
+          foundTsKey = actualKey;
+          break;
         }
-      } else if (typeof tsVal === 'string') {
-        parsedDate = new Date(tsVal);
       }
-      if (parsedDate && !isNaN(parsedDate.getTime())) {
-        currentTimestamp = parsedDate;
+    }
+    
+    // Suffix checks if no exact match found
+    if (foundTsVal === null) {
+      for (const [k, v] of Object.entries(data)) {
+        const lowerK = k.toLowerCase();
+        if (lowerK.includes('timestamp') || lowerK.includes('time')) {
+          const parsed = parseMsgTimestamp(v);
+          if (parsed !== null) {
+            foundTsVal = parsed;
+            foundTsKey = k;
+            break;
+          }
+        }
       }
     }
 
-    // 2. Loop through the entries of the object
+    const currentMsgTimestamp = foundTsVal !== null ? foundTsVal : msgTimestamp;
+
+    // 2. Process all keys, skipping the detected timestamp key (or any timestamp key)
     for (const [key, val] of Object.entries(data)) {
+      if (key === foundTsKey) continue;
+      
+      const lowerKey = key.toLowerCase();
+      if (lowerKey === 'start_timestamp' || lowerKey === 'end_timestamp' || lowerKey === 'flexem_timestamp' || lowerKey === 'timestamp' || lowerKey === 'epoch') {
+        continue;
+      }
+
       const newKey = currentKey ? `${currentKey}/${key}` : key;
-      await processPayload(val, newKey, currentTopic, sourceId, filterList, meterMap, currentTimestamp);
+      await processPayload(val, newKey, currentTopic, sourceId, filterList, meterMap, currentMsgTimestamp);
     }
   }
 }
