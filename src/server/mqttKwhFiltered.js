@@ -226,6 +226,8 @@ function parseMsgTimestamp(val) {
   return null;
 }
 
+const { sendPfAlertNotification } = require('./services/pfAlertMailer');
+
 async function insertReading(meterId, value, timestamp = null) {
   const db = getConnection();
   try {
@@ -252,6 +254,12 @@ async function insertReading(meterId, value, timestamp = null) {
         [meterId, value]
       );
     }
+
+    // Check for Low Power Factor alert trigger (< 0.95)
+    if (typeof value === 'number' && value > 0 && value < 0.95) {
+      checkAndSendPfAlert(db, meterId, value, timestamp).catch(() => {});
+    }
+
     return true;
   } catch (err) {
     if (err.message && err.message.includes('foreign key constraint "readings_meter_id_fkey"')) {
@@ -259,6 +267,33 @@ async function insertReading(meterId, value, timestamp = null) {
       return false;
     }
     throw err;
+  }
+}
+
+async function checkAndSendPfAlert(db, meterId, value, timestamp) {
+  try {
+    const settingsRow = await db.oneOrNone(`SELECT value FROM global_settings WHERE key = 'dashboard_settings'`);
+    if (!settingsRow || !settingsRow.value) return;
+    const settings = typeof settingsRow.value === 'string' ? JSON.parse(settingsRow.value) : settingsRow.value;
+
+    const isConfiguredPfMeter = settings.reportPfMeterId ? (settings.reportPfMeterId === meterId) : true;
+    const threshold = Number(settings.lowPfThreshold) || 0.95;
+
+    if (value < threshold) {
+      const meterRow = await db.oneOrNone(`SELECT id, name, identifier FROM meters WHERE id = $1`, [meterId]);
+      if (!meterRow) return;
+
+      const meterName = meterRow.name || meterRow.identifier;
+      const isPfIdentifier = (meterName || '').toLowerCase().includes('pf') || (meterName || '').toLowerCase().includes('power_factor');
+
+      if (isConfiguredPfMeter || isPfIdentifier) {
+        const recipient = settings.pfAlertRecipientEmail || settings.reportRecipientEmail;
+        const cooldownMinutes = Number(settings.pfAlertCooldownMinutes) || 30;
+        await sendPfAlertNotification(meterName, meterId, value, threshold, recipient, timestamp || new Date(), cooldownMinutes);
+      }
+    }
+  } catch (_) {
+    // Ignore alert check failure quietly
   }
 }
 

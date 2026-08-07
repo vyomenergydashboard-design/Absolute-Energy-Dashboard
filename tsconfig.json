@@ -12,6 +12,7 @@
 		"target": "es5",
 		"downlevelIteration": true,
 		"jsx": "react-jsx",
+		"jsxImportSource": "react",
 		"allowJs": true,
 		"lib": [
 			"es6",

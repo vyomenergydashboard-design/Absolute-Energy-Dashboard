@@ -1471,6 +1471,105 @@ function DashboardSettingsSection() {
 				</Button>
 			</div>
 
+			<hr style={{ margin: '32px 0', borderColor: 'var(--divider-color, #e5e7eb)' }} />
+
+			<h5 style={{ fontSize: '16px', fontWeight: '600', marginBottom: '16px', color: 'var(--text-value, #111827)' }}>Power Factor & Alarm Settings</h5>
+			<p style={{ fontSize: '12px', color: 'var(--text-label, #6B7280)', marginBottom: '16px' }}>
+				Configure the default meter for Power Factor analysis and enable automated email alerts when the Power Factor drops below threshold.
+			</p>
+			
+			<div style={{ padding: '16px', border: '1px solid var(--card-border, #E5E7EB)', borderRadius: '8px', background: 'var(--card-bg, #F9FAFB)', marginBottom: '24px' }}>
+				<div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '16px' }}>
+					<div>
+						<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Default Power Factor Meter</Label>
+						<Input 
+							type="select" 
+							bsSize="sm" 
+							value={settings.reportPfMeterId || ''} 
+							onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+								updateSettings({ reportPfMeterId: e.target.value ? Number(e.target.value) : null });
+								setSaved(false);
+							}}
+							style={{ height: '31px', fontSize: '13px', padding: '4px 8px' }}
+						>
+							<option value="">(Select Power Factor Meter)</option>
+							{allMeters?.slice().sort((a: any, b: any) => (a.identifier || '').localeCompare(b.identifier || '')).map((m: any) => (
+								<option key={m.id} value={m.id}>{m.name || m.identifier}</option>
+							))}
+						</Input>
+					</div>
+
+					<div>
+						<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Low Power Factor Threshold</Label>
+						<Input 
+							type="number" 
+							step="0.01" 
+							min="0.5" 
+							max="1.0" 
+							bsSize="sm" 
+							value={settings.lowPfThreshold ?? 0.95} 
+							onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+								updateSettings({ lowPfThreshold: parseFloat(e.target.value) || 0.95 });
+								setSaved(false);
+							}}
+						/>
+					</div>
+
+					<div>
+						<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Low PF Email Alarm</Label>
+						<div style={{ display: 'flex', alignItems: 'center', gap: '8px', height: '31px' }}>
+							<Input 
+								type="checkbox" 
+								id="pfAlertEnabledToggle" 
+								checked={!!settings.pfAlertEnabled} 
+								onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+									updateSettings({ pfAlertEnabled: e.target.checked });
+									setSaved(false);
+								}}
+							/>
+							<Label htmlFor="pfAlertEnabledToggle" style={{ fontSize: '12px', margin: 0, cursor: 'pointer', color: 'var(--text-value, #111827)' }}>
+								{settings.pfAlertEnabled ? 'Enabled' : 'Disabled'}
+							</Label>
+						</div>
+					</div>
+
+					<div>
+						<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Alarm Recipient Email</Label>
+						<Input 
+							type="email" 
+							bsSize="sm" 
+							placeholder="e.g. alerts@company.com" 
+							value={settings.pfAlertRecipientEmail || ''} 
+							onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+								updateSettings({ pfAlertRecipientEmail: e.target.value });
+								setSaved(false);
+							}}
+						/>
+					</div>
+
+					<div>
+						<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Mail Alarm Repeat Cooldown</Label>
+						<Input 
+							type="select" 
+							bsSize="sm" 
+							value={settings.pfAlertCooldownMinutes ?? 30} 
+							onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+								updateSettings({ pfAlertCooldownMinutes: Number(e.target.value) });
+								setSaved(false);
+							}}
+							style={{ height: '31px', fontSize: '13px', padding: '4px 8px' }}
+						>
+							<option value={15}>15 Minutes</option>
+							<option value={30}>30 Minutes (Default)</option>
+							<option value={60}>1 Hour</option>
+							<option value={120}>2 Hours</option>
+							<option value={240}>4 Hours</option>
+							<option value={1440}>24 Hours (Once per day)</option>
+						</Input>
+					</div>
+				</div>
+			</div>
+
 			<Button
 				color={saved ? 'success' : 'primary'}
 				onClick={handleSaveDashboard}

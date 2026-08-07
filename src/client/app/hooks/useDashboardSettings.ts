@@ -76,6 +76,11 @@ export interface DashboardSettings {
 	reportKvahMeterId?: number | null;
 	reportKwMeterId?: number | null;
 	reportKvaMeterId?: number | null;
+	reportPfMeterId?: number | null;
+	lowPfThreshold?: number;
+	pfAlertEnabled?: boolean;
+	pfAlertRecipientEmail?: string;
+	pfAlertCooldownMinutes?: number;
 	dashboardGraphDays?: number;
 	rateHistory?: TariffRateConfig[];
 	energyBudgetKwh?: number;
@@ -104,6 +109,11 @@ const defaultSettings: DashboardSettings = {
 	reportKvahMeterId: null,
 	reportKwMeterId: null,
 	reportKvaMeterId: null,
+	reportPfMeterId: null,
+	lowPfThreshold: 0.95,
+	pfAlertEnabled: false,
+	pfAlertRecipientEmail: '',
+	pfAlertCooldownMinutes: 30,
 	dashboardGraphDays: 1,
 	energyBudgetKwh: 0,
 	rateHistory: [{

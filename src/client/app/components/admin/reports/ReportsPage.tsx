@@ -269,7 +269,7 @@ export default function ReportsPage() {
 	const isDarkMode = theme === 'dark';
 
 	const METER_ID = settings.reportMeterId || 16;
-	const selectedMeter = allMeters?.find(m => m.id === METER_ID);
+	const selectedMeter = allMeters?.find((m: any) => m.id === METER_ID);
 	const meterName = selectedMeter ? (selectedMeter.name || selectedMeter.identifier) : '055-X1807184';
 
 	const [startDate, setStartDate] = React.useState<string>(() => {
@@ -282,7 +282,8 @@ export default function ReportsPage() {
 	const [error, setError] = React.useState<string>('');
 	const [saving, setSaving] = React.useState(false);
 	const [savedMsg, setSavedMsg] = React.useState<string>('');
-	const [activeReportType, setActiveReportType] = React.useState<'billing' | 'power_cut'>('billing');
+	const [activeReportType, setActiveReportType] = React.useState<'billing' | 'power_cut' | 'power_factor'>('billing');
+	const [pfTimeInterval, setPfTimeInterval] = React.useState<'episodes' | '15m' | '30m' | '1h' | 'raw'>('episodes');
 
 	const handleGenerate = async () => {
 		setGenerating(true);
@@ -293,6 +294,190 @@ export default function ReportsPage() {
 			const startTs = new Date(`${startDate}T00:00:00+05:30`).getTime();
 			const from = new Date(startTs - 24 * 3600 * 1000).toISOString();
 			const to = new Date(`${endDate}T23:59:59.999+05:30`).toISOString();
+
+			if (activeReportType === 'power_factor') {
+				const pfMeterId = settings.reportPfMeterId || settings.reportMeterId || (allMeters && allMeters[0]?.id);
+				const pfMeter = allMeters?.find((m: any) => m.id === pfMeterId);
+				if (!pfMeter) throw new Error('No Power Factor meter selected. Please select a Power Factor meter in settings.');
+
+				const pfMeterName = pfMeter.name || pfMeter.identifier;
+				const threshold = Number(settings.lowPfThreshold) || 0.95;
+
+				const mRes = await fetch(`/api/unitReadings/line/meters/${pfMeterId}?timeInterval=${from}_${to}&graphicUnitId=${pfMeter.defaultGraphicUnit || 1}&pointAccuracy=raw`);
+				if (!mRes.ok) throw new Error('Failed to fetch readings for Power Factor analysis.');
+				const mData = await mRes.json();
+				const list = preprocessData(mData[String(pfMeterId)] || []);
+
+				const rangeStartTs = new Date(`${startDate}T00:00:00+05:30`).getTime();
+				const rangeEndTs = new Date(`${endDate}T23:59:59.999+05:30`).getTime();
+
+				const validReadings = list
+					.filter((r: any) => typeof r.reading === 'number' && r.startTimestamp >= rangeStartTs && r.startTimestamp <= rangeEndTs)
+					.sort((a: any, b: any) => a.startTimestamp - b.startTimestamp);
+
+				const lowPfReadings = validReadings.filter((r: any) => Number(r.reading) < threshold);
+
+				let minPf = 1.0;
+				let sumLowPf = 0;
+				lowPfReadings.forEach((r: any) => {
+					const val = Number(r.reading);
+					if (val < minPf) minPf = val;
+					sumLowPf += val;
+				});
+
+				let incidents: any[] = [];
+
+				if (pfTimeInterval === 'episodes') {
+					// Group contiguous readings (gap <= 15 min) into episode events
+					const episodes: any[] = [];
+					let currentEpisode: any = null;
+
+					lowPfReadings.forEach((r: any) => {
+						const ts = r.startTimestamp;
+						const val = Number(r.reading);
+
+						if (!currentEpisode) {
+							currentEpisode = {
+								startTimestamp: ts,
+								endTimestamp: ts,
+								minPf: val,
+								sumPf: val,
+								count: 1
+							};
+						} else if (ts - currentEpisode.endTimestamp <= 15 * 60 * 1000) {
+							currentEpisode.endTimestamp = ts;
+							if (val < currentEpisode.minPf) currentEpisode.minPf = val;
+							currentEpisode.sumPf += val;
+							currentEpisode.count += 1;
+						} else {
+							episodes.push(currentEpisode);
+							currentEpisode = {
+								startTimestamp: ts,
+								endTimestamp: ts,
+								minPf: val,
+								sumPf: val,
+								count: 1
+							};
+						}
+					});
+					if (currentEpisode) episodes.push(currentEpisode);
+
+					incidents = episodes.map((ep: any, idx: number) => {
+						const durationMs = Math.max(ep.endTimestamp - ep.startTimestamp, 60000);
+						const durationStr = formatDuration(durationMs);
+						const startStr = new Date(ep.startTimestamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+						const endStr = new Date(ep.endTimestamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+						const avgPf = ep.sumPf / ep.count;
+						const maxDeficit = (threshold - ep.minPf).toFixed(4);
+
+						return {
+							id: idx + 1,
+							startTimestamp: ep.startTimestamp,
+							endTimestamp: ep.endTimestamp,
+							startStr,
+							endStr,
+							timestampStr: `${startStr} to ${endStr}`,
+							durationStr,
+							meterName: pfMeterName,
+							minPfStr: ep.minPf.toFixed(4),
+							avgPfStr: avgPf.toFixed(4),
+							deficit: maxDeficit,
+							readingCount: ep.count
+						};
+					});
+				} else if (pfTimeInterval === 'raw') {
+					let idx = 0;
+					incidents = lowPfReadings.map((r: any) => {
+						idx++;
+						const val = Number(r.reading);
+						const startMs = r.startTimestamp;
+						const formattedTime = new Date(startMs).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+						return {
+							id: idx,
+							startTimestamp: startMs,
+							endTimestamp: startMs,
+							startStr: formattedTime,
+							endStr: formattedTime,
+							timestampStr: formattedTime,
+							durationStr: 'Instant',
+							meterName: pfMeterName,
+							minPfStr: val.toFixed(4),
+							avgPfStr: val.toFixed(4),
+							deficit: (threshold - val).toFixed(4),
+							readingCount: 1
+						};
+					});
+				} else {
+					// Time interval bucket (15m, 30m, 1h)
+					const bucketMs = (pfTimeInterval === '15m' ? 15 : (pfTimeInterval === '30m' ? 30 : 60)) * 60 * 1000;
+					const bucketsMap = new Map<number, { sumPf: number, minPf: number, count: number, startTs: number }>();
+
+					lowPfReadings.forEach((r: any) => {
+						const bKey = Math.floor(r.startTimestamp / bucketMs) * bucketMs;
+						const val = Number(r.reading);
+						if (!bucketsMap.has(bKey)) {
+							bucketsMap.set(bKey, { sumPf: val, minPf: val, count: 1, startTs: bKey });
+						} else {
+							const b = bucketsMap.get(bKey)!;
+							b.sumPf += val;
+							if (val < b.minPf) b.minPf = val;
+							b.count += 1;
+						}
+					});
+
+					let idx = 0;
+					incidents = Array.from(bucketsMap.values())
+						.sort((a: any, b: any) => a.startTs - b.startTs)
+						.map((b: any) => {
+							idx++;
+							const startMs = b.startTs;
+							const endMs = startMs + bucketMs;
+							const startStr = new Date(startMs).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+							const endStr = new Date(endMs).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+							const avgPf = b.sumPf / b.count;
+							return {
+								id: idx,
+								startTimestamp: startMs,
+								endTimestamp: endMs,
+								startStr,
+								endStr,
+								timestampStr: `${startStr} - ${endStr}`,
+								durationStr: formatDuration(bucketMs),
+								meterName: pfMeterName,
+								minPfStr: b.minPf.toFixed(4),
+								avgPfStr: avgPf.toFixed(4),
+								deficit: (threshold - b.minPf).toFixed(4),
+								readingCount: b.count
+							};
+						});
+				}
+
+				const totalIncidents = incidents.length;
+				const totalReadings = list.length;
+				const avgLowPf = lowPfReadings.length > 0 ? (sumLowPf / lowPfReadings.length).toFixed(4) : 'N/A';
+				const lowPfPercentage = totalReadings > 0 ? ((lowPfReadings.length / totalReadings) * 100).toFixed(2) : '0.00';
+
+				setReportData({
+					type: 'power_factor',
+					timeInterval: pfTimeInterval,
+					meterId: pfMeterId,
+					meterName: pfMeterName,
+					threshold: threshold,
+					period: `${startDate} to ${endDate}`,
+					generatedAt: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
+					userName: userProfile?.username || 'Admin User',
+					targetName: adminPreferences?.displayTitle || 'ABSOLUTE ENERGY',
+					address: settings.defaultAddress || 'Plot R-226, TTC Industrial Area, MIDC Rabale, Navi Mumbai, MH 400701',
+					activity: settings.defaultActivity || 'Manufacturing Facility',
+					totalReadings,
+					totalIncidents,
+					minPfRecorded: lowPfReadings.length > 0 ? minPf.toFixed(4) : 'N/A',
+					avgLowPf,
+					lowPfPercentage,
+					incidents
+				});
+				return;
+			}
 
 			if (activeReportType === 'power_cut') {
 				if (!selectedMeter) throw new Error('No active meter selected');
@@ -443,7 +628,7 @@ export default function ReportsPage() {
 				const basePathMatch = selectedMeter.identifier.match(/^(.*\/)/);
 				const basePath = basePathMatch ? basePathMatch[1] : selectedMeter.identifier.replace(/kwh.*$/i, '');
 
-				return allMeters.find(m => {
+				return allMeters.find((m: any) => {
 					const mLower = m.identifier.toLowerCase();
 					return mLower.startsWith(basePath.toLowerCase()) &&
 						tokens.some(t => mLower.includes(t)) &&
@@ -452,15 +637,15 @@ export default function ReportsPage() {
 			};
 
 			const kvahMeter = settings.reportKvahMeterId
-				? allMeters?.find(m => m.id === settings.reportKvahMeterId)
+				? allMeters?.find((m: any) => m.id === settings.reportKvahMeterId)
 				: getSiblingMeter(['kvah']);
 			const lagMeter = getSiblingMeter(['kvarh_lag', 'rkvah_lag']);
 			const leadMeter = getSiblingMeter(['kvarh_lead', 'rkvah_lead']);
 			const kwMeter = settings.reportKwMeterId
-				? allMeters?.find(m => m.id === settings.reportKwMeterId)
+				? allMeters?.find((m: any) => m.id === settings.reportKwMeterId)
 				: getSiblingMeter(['md_kw', 'kw_md', 'kw']);
 			const kvaMeter = settings.reportKvaMeterId
-				? allMeters?.find(m => m.id === settings.reportKvaMeterId)
+				? allMeters?.find((m: any) => m.id === settings.reportKvaMeterId)
 				: getSiblingMeter(['md_kva', 'kva_md', 'kva']);
 
 			const fetchMetric = async (meter: any, isPower: boolean) => {
@@ -883,6 +1068,21 @@ export default function ReportsPage() {
 				>
 					Power Cut Off Report
 				</button>
+				<button 
+					onClick={() => { setReportData(null); setError(''); setActiveReportType('power_factor'); }} 
+					style={{
+						padding: '8px 16px',
+						borderRadius: '8px',
+						fontWeight: 600,
+						fontSize: '13px',
+						cursor: 'pointer',
+						border: 'none',
+						background: activeReportType === 'power_factor' ? 'linear-gradient(135deg, #4f46e5, #6366f1)' : 'transparent',
+						color: activeReportType === 'power_factor' ? '#ffffff' : (isDarkMode ? '#94a3b8' : '#4b5563')
+					}}
+				>
+					Power Factor Report
+				</button>
 			</div>
 
 			{/* Controls */}
@@ -895,22 +1095,69 @@ export default function ReportsPage() {
 				margin: '0 auto 24px'
 			}}>
 				<h3 style={{ fontSize: '16px', fontWeight: '700', marginBottom: '20px', color: isDarkMode ? '#fff' : '#0d2d5e' }}>
-					{activeReportType === 'billing' ? 'MSEDCL TOD Billing Extract Generator' : 'Telemetry Gap & Power Cut Off Analyzer'}
+					{activeReportType === 'billing' ? 'MSEDCL TOD Billing Extract Generator' : (activeReportType === 'power_cut' ? 'Telemetry Gap & Power Cut Off Analyzer' : 'Low Power Factor Incident Analyzer (< 0.95)')}
 				</h3>
 				<div style={{ display: 'flex', gap: '12px', alignItems: 'flex-end', flexWrap: 'wrap' }}>
-					<div style={{ flex: 1, minWidth: '160px' }}>
-						<label style={{ fontSize: '11px', color: isDarkMode ? '#8b949e' : '#6B7280', display: 'block', marginBottom: '4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Main Meter (Configure in settings)</label>
-						<select
-							className="form-select"
-							value={METER_ID}
-							onChange={e => updateSettings({ reportMeterId: Number(e.target.value) })}
-							style={{ fontSize: '12px', background: isDarkMode ? '#0d1117' : '#ffffff', color: isDarkMode ? '#e6edf3' : '#000', borderColor: isDarkMode ? '#30363d' : '#ccc' }}
-						>
-							{allMeters?.slice().sort((a, b) => (a.identifier || '').localeCompare(b.identifier || '')).map(m => (
-								<option key={m.id} value={m.id}>{m.name || m.identifier}</option>
-							))}
-						</select>
-					</div>
+					{activeReportType !== 'power_factor' && (
+						<div style={{ flex: 1, minWidth: '160px' }}>
+							<label style={{ fontSize: '11px', color: isDarkMode ? '#8b949e' : '#6B7280', display: 'block', marginBottom: '4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Main Meter (Configure in settings)</label>
+							<select
+								className="form-select"
+								value={METER_ID}
+								onChange={(e: React.ChangeEvent<HTMLSelectElement>) => updateSettings({ reportMeterId: Number(e.target.value) })}
+								style={{ fontSize: '12px', background: isDarkMode ? '#0d1117' : '#ffffff', color: isDarkMode ? '#e6edf3' : '#000', borderColor: isDarkMode ? '#30363d' : '#ccc' }}
+							>
+								{allMeters?.slice().sort((a: any, b: any) => (a.identifier || '').localeCompare(b.identifier || '')).map((m: any) => (
+									<option key={m.id} value={m.id}>{m.name || m.identifier}</option>
+								))}
+							</select>
+						</div>
+					)}
+					{activeReportType === 'power_factor' && (
+						<>
+							<div style={{ flex: 1, minWidth: '200px' }}>
+								<label style={{ fontSize: '11px', color: isDarkMode ? '#8b949e' : '#6B7280', display: 'block', marginBottom: '4px' }}>Power Factor Meter</label>
+								<select
+									className="form-select"
+									value={settings.reportPfMeterId || METER_ID}
+									onChange={(e: React.ChangeEvent<HTMLSelectElement>) => updateSettings({ reportPfMeterId: Number(e.target.value) })}
+									style={{ fontSize: '12px', background: isDarkMode ? '#0d1117' : '#ffffff', color: isDarkMode ? '#e6edf3' : '#000', borderColor: isDarkMode ? '#30363d' : '#ccc' }}
+								>
+									{allMeters?.slice().sort((a: any, b: any) => (a.identifier || '').localeCompare(b.identifier || '')).map((m: any) => (
+										<option key={m.id} value={m.id}>{m.name || m.identifier}</option>
+									))}
+								</select>
+							</div>
+							<div style={{ flex: 1, minWidth: '150px' }}>
+								<label style={{ fontSize: '11px', color: isDarkMode ? '#8b949e' : '#6B7280', display: 'block', marginBottom: '4px' }}>Low PF Threshold</label>
+								<input
+									type="number"
+									step="0.01"
+									min="0.5"
+									max="1.0"
+									className="form-control"
+									value={settings.lowPfThreshold ?? 0.95}
+									onChange={(e: React.ChangeEvent<HTMLInputElement>) => updateSettings({ lowPfThreshold: Number(e.target.value) })}
+									style={{ fontSize: '12px', background: isDarkMode ? '#0d1117' : '#ffffff', color: isDarkMode ? '#e6edf3' : '#000', borderColor: isDarkMode ? '#30363d' : '#ccc' }}
+								/>
+							</div>
+							<div style={{ flex: 1, minWidth: '220px' }}>
+								<label style={{ fontSize: '11px', color: isDarkMode ? '#8b949e' : '#6B7280', display: 'block', marginBottom: '4px' }}>Report Time Interval / View</label>
+								<select
+									className="form-select"
+									value={pfTimeInterval}
+									onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setPfTimeInterval(e.target.value as any)}
+									style={{ fontSize: '12px', background: isDarkMode ? '#0d1117' : '#ffffff', color: isDarkMode ? '#e6edf3' : '#000', borderColor: isDarkMode ? '#30363d' : '#ccc' }}
+								>
+									<option value="episodes">Grouped Episodes (Recommended)</option>
+									<option value="15m">15 Minutes Interval</option>
+									<option value="30m">30 Minutes Interval</option>
+									<option value="1h">1 Hour Interval</option>
+									<option value="raw">Raw (Every Reading)</option>
+								</select>
+							</div>
+						</>
+					)}
 					{activeReportType === 'billing' && (
 						<>
 							<div style={{ flex: 1, minWidth: '160px' }}>
@@ -918,11 +1165,11 @@ export default function ReportsPage() {
 								<select
 									className="form-select"
 									value={settings.reportKvahMeterId || ''}
-									onChange={e => updateSettings({ reportKvahMeterId: e.target.value ? Number(e.target.value) : null })}
+									onChange={(e: React.ChangeEvent<HTMLSelectElement>) => updateSettings({ reportKvahMeterId: e.target.value ? Number(e.target.value) : null })}
 									style={{ fontSize: '12px', background: isDarkMode ? '#0d1117' : '#ffffff', color: isDarkMode ? '#e6edf3' : '#000', borderColor: isDarkMode ? '#30363d' : '#ccc' }}
 								>
 									<option value="">Auto-detect KVAH sibling</option>
-									{allMeters?.slice().sort((a, b) => (a.identifier || '').localeCompare(b.identifier || '')).map(m => (
+									{allMeters?.slice().sort((a: any, b: any) => (a.identifier || '').localeCompare(b.identifier || '')).map((m: any) => (
 										<option key={m.id} value={m.id}>{m.name || m.identifier}</option>
 									))}
 								</select>
@@ -932,11 +1179,11 @@ export default function ReportsPage() {
 								<select
 									className="form-select"
 									value={settings.reportKwMeterId || ''}
-									onChange={e => updateSettings({ reportKwMeterId: e.target.value ? Number(e.target.value) : null })}
+									onChange={(e: React.ChangeEvent<HTMLSelectElement>) => updateSettings({ reportKwMeterId: e.target.value ? Number(e.target.value) : null })}
 									style={{ fontSize: '12px', background: isDarkMode ? '#0d1117' : '#ffffff', color: isDarkMode ? '#e6edf3' : '#000', borderColor: isDarkMode ? '#30363d' : '#ccc' }}
 								>
 									<option value="">Auto-detect KW sibling</option>
-									{allMeters?.slice().sort((a, b) => (a.identifier || '').localeCompare(b.identifier || '')).map(m => (
+									{allMeters?.slice().sort((a: any, b: any) => (a.identifier || '').localeCompare(b.identifier || '')).map((m: any) => (
 										<option key={m.id} value={m.id}>{m.name || m.identifier}</option>
 									))}
 								</select>
@@ -946,11 +1193,11 @@ export default function ReportsPage() {
 								<select
 									className="form-select"
 									value={settings.reportKvaMeterId || ''}
-									onChange={e => updateSettings({ reportKvaMeterId: e.target.value ? Number(e.target.value) : null })}
+									onChange={(e: React.ChangeEvent<HTMLSelectElement>) => updateSettings({ reportKvaMeterId: e.target.value ? Number(e.target.value) : null })}
 									style={{ fontSize: '12px', background: isDarkMode ? '#0d1117' : '#ffffff', color: isDarkMode ? '#e6edf3' : '#000', borderColor: isDarkMode ? '#30363d' : '#ccc' }}
 								>
 									<option value="">Auto-detect KVA sibling</option>
-									{allMeters?.slice().sort((a, b) => (a.identifier || '').localeCompare(b.identifier || '')).map(m => (
+									{allMeters?.slice().sort((a: any, b: any) => (a.identifier || '').localeCompare(b.identifier || '')).map((m: any) => (
 										<option key={m.id} value={m.id}>{m.name || m.identifier}</option>
 									))}
 								</select>
@@ -966,23 +1213,23 @@ export default function ReportsPage() {
 								type="number"
 								className="form-control"
 								value={settings.mqttOfflineAlertIntervalMinutes || 15}
-								onChange={e => updateSettings({ mqttOfflineAlertIntervalMinutes: Number(e.target.value) })}
+								onChange={(e: React.ChangeEvent<HTMLInputElement>) => updateSettings({ mqttOfflineAlertIntervalMinutes: Number(e.target.value) })}
 								style={{ fontSize: '12px', background: isDarkMode ? '#0d1117' : '#ffffff', color: isDarkMode ? '#e6edf3' : '#000', borderColor: isDarkMode ? '#30363d' : '#ccc' }}
 							/>
 						</div>
 					)}
 					<div style={{ minWidth: '130px' }}>
 						<label style={{ fontSize: '11px', color: isDarkMode ? '#8b949e' : '#6B7280', display: 'block', marginBottom: '4px' }}>From</label>
-						<input type="date" className="form-control" value={startDate} onChange={e => setStartDate(e.target.value)} style={{ fontSize: '12px' }} />
+						<input type="date" className="form-control" value={startDate} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setStartDate(e.target.value)} style={{ fontSize: '12px' }} />
 					</div>
 					<div style={{ minWidth: '130px' }}>
 						<label style={{ fontSize: '11px', color: isDarkMode ? '#8b949e' : '#6B7280', display: 'block', marginBottom: '4px' }}>To</label>
-						<input type="date" className="form-control" value={endDate} onChange={e => setEndDate(e.target.value)} style={{ fontSize: '12px' }} />
+						<input type="date" className="form-control" value={endDate} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEndDate(e.target.value)} style={{ fontSize: '12px' }} />
 					</div>
 					<div>
 						<button className="btn btn-primary" onClick={handleGenerate} disabled={generating}
 							style={{ padding: '8px 20px', fontWeight: '600', fontSize: '12px', whiteSpace: 'nowrap' }}>
-							{generating ? 'Processing...' : (activeReportType === 'billing' ? 'Generate Bill Extract' : 'Generate Outage Report')}
+							{generating ? 'Processing...' : (activeReportType === 'billing' ? 'Generate Bill Extract' : (activeReportType === 'power_cut' ? 'Generate Outage Report' : 'Generate PF Report'))}
 						</button>
 					</div>
 				</div>
@@ -1126,6 +1373,199 @@ export default function ReportsPage() {
 					{/* Save and Download Buttons */}
 					<div className="no-print mt-4 pb-4 px-4" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
 						<div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
+							<button 
+								className="btn btn-dark" 
+								onClick={handleDownloadReport} 
+								disabled={saving}
+								style={{ minWidth: '180px' }}
+							>
+								<span className="material-symbols-rounded align-middle me-2">{(saving && savedMsg.includes('download')) ? 'hourglass_top' : 'download'}</span>
+								{(saving && savedMsg.includes('download')) ? 'Generating...' : 'Download PDF'}
+							</button>
+							<button
+								className="btn btn-success"
+								onClick={handleSaveReport}
+								disabled={saving}
+								style={{ minWidth: '180px' }}
+							>
+								<span className="material-symbols-rounded align-middle me-2">{(saving && !savedMsg.includes('download')) ? 'hourglass_top' : 'save'}</span>
+								{(saving && !savedMsg.includes('download')) ? 'Saving...' : 'Save Report'}
+							</button>
+						</div>
+						{savedMsg && (
+							<div style={{ fontSize: '13px', color: savedMsg.startsWith('✅') ? '#22c55e' : '#ef4444', fontWeight: 500 }}>
+								{savedMsg}
+							</div>
+						)}
+					</div>
+				</div>
+			)}
+
+			{/* Power Factor Report Layout */}
+			{reportData && reportData.type === 'power_factor' && (
+				<div className="bill-page shadow-lg" id="bill-print-area" style={{ padding: '24px', background: '#ffffff', color: '#000000' }}>
+					{/* Professional Header with Logo */}
+					<div style={{ display: 'flex', alignItems: 'center', padding: '12px 20px', border: '1px solid #000', borderBottom: 'none' }}>
+						<img src="abs-logo.png" alt="Absolute Logo" style={{ height: '45px', objectFit: 'contain' }} />
+						<div style={{ flex: 1, textAlign: 'center', paddingRight: '45px' }}>
+							<h1 style={{ margin: 0, fontSize: '22px', fontWeight: 'bold', color: '#0d2d5e', letterSpacing: '1px' }}>
+								{reportData.targetName}
+							</h1>
+							<p style={{ margin: 0, fontSize: '10px', color: '#666', fontWeight: '600', textTransform: 'uppercase' }}>
+								Low Power Factor (&lt; {reportData.threshold}) Incident Analysis Report
+							</p>
+						</div>
+					</div>
+
+					{/* Metadata Row */}
+					<div className="consumer-section">
+						<div className="consumer-left">
+							<div className="info-row"><span className="info-label">PF Meter Name :</span><span>{reportData.meterName}</span></div>
+							<div className="info-row"><span className="info-label">Activity :</span><span>{reportData.activity}</span></div>
+							<div className="info-row"><span className="info-label">Address :</span><span>{reportData.address}</span></div>
+						</div>
+						<div className="consumer-right">
+							<div className="info-row"><span className="info-label">Period Analyzed :</span><span>{reportData.period}</span></div>
+							<div className="info-row"><span className="info-label">PF Threshold :</span><span>{reportData.threshold}</span></div>
+							<div className="info-row"><span className="info-label">Generated On :</span><span>{reportData.generatedAt}</span></div>
+						</div>
+					</div>
+
+					{/* Stats Cards Section */}
+					<div className="section-title">POWER FACTOR ANALYSIS & METRICS</div>
+					<div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', border: '1px solid #000', borderTop: 'none', padding: '12px', gap: '12px', background: '#f8fafc' }}>
+						<div style={{ border: '1px solid #ccc', borderRadius: '8px', padding: '10px', textAlign: 'center', background: '#fff' }}>
+							<div style={{ fontSize: '10px', color: '#666', fontWeight: 'bold' }}>LOW PF INCIDENTS</div>
+							<div style={{ fontSize: '20px', fontWeight: 'bold', color: reportData.totalIncidents === 0 ? '#10b981' : '#ef4444', marginTop: '4px' }}>
+								{reportData.totalIncidents}
+							</div>
+						</div>
+						<div style={{ border: '1px solid #ccc', borderRadius: '8px', padding: '10px', textAlign: 'center', background: '#fff' }}>
+							<div style={{ fontSize: '10px', color: '#666', fontWeight: 'bold' }}>MINIMUM RECORDED PF</div>
+							<div style={{ fontSize: '20px', fontWeight: 'bold', color: '#0d2d5e', marginTop: '4px' }}>
+								{reportData.minPfRecorded}
+							</div>
+						</div>
+						<div style={{ border: '1px solid #ccc', borderRadius: '8px', padding: '10px', textAlign: 'center', background: '#fff' }}>
+							<div style={{ fontSize: '10px', color: '#666', fontWeight: 'bold' }}>AVG LOW PF (DURING INCIDENTS)</div>
+							<div style={{ fontSize: '20px', fontWeight: 'bold', color: '#6366f1', marginTop: '4px' }}>
+								{reportData.avgLowPf}
+							</div>
+						</div>
+						<div style={{ border: '1px solid #ccc', borderRadius: '8px', padding: '10px', textAlign: 'center', background: '#fff' }}>
+							<div style={{ fontSize: '10px', color: '#666', fontWeight: 'bold' }}>INCIDENT RATIO</div>
+							<div style={{ fontSize: '20px', fontWeight: 'bold', color: reportData.totalIncidents === 0 ? '#10b981' : '#f59e0b', marginTop: '4px' }}>
+								{reportData.lowPfPercentage}%
+							</div>
+						</div>
+					</div>
+
+					{/* Incident Table */}
+					<div className="section-title" style={{ marginTop: '16px' }}>
+						LOG OF POWER FACTOR DROPS (&lt; {reportData.threshold}) {reportData.timeInterval === 'episodes' ? '— GROUPED INCIDENT EPISODES' : `— ${reportData.timeInterval.toUpperCase()} VIEW`}
+					</div>
+					<table className="bill-table" style={{ width: '100%', borderCollapse: 'collapse', marginTop: '0px' }}>
+						<thead>
+							<tr style={{ background: '#0d2d5e', color: '#ffffff' }}>
+								<th style={{ padding: '8px', fontSize: '11px', textAlign: 'center' }}>#</th>
+								{reportData.timeInterval === 'episodes' ? (
+									<>
+										<th style={{ padding: '8px', fontSize: '11px', textAlign: 'left' }}>Episode Start Time (IST)</th>
+										<th style={{ padding: '8px', fontSize: '11px', textAlign: 'left' }}>Episode End Time (IST)</th>
+										<th style={{ padding: '8px', fontSize: '11px', textAlign: 'center' }}>Duration</th>
+										<th style={{ padding: '8px', fontSize: '11px', textAlign: 'center' }}>Min PF</th>
+										<th style={{ padding: '8px', fontSize: '11px', textAlign: 'center' }}>Avg PF</th>
+										<th style={{ padding: '8px', fontSize: '11px', textAlign: 'center' }}>Max Deficit</th>
+									</>
+								) : (
+									<>
+										<th style={{ padding: '8px', fontSize: '11px', textAlign: 'left' }}>Date &amp; Timestamp (IST)</th>
+										<th style={{ padding: '8px', fontSize: '11px', textAlign: 'left' }}>Meter Name</th>
+										<th style={{ padding: '8px', fontSize: '11px', textAlign: 'center' }}>Measured PF</th>
+										<th style={{ padding: '8px', fontSize: '11px', textAlign: 'center' }}>Threshold</th>
+										<th style={{ padding: '8px', fontSize: '11px', textAlign: 'center' }}>Deficit Below {reportData.threshold}</th>
+									</>
+								)}
+							</tr>
+						</thead>
+						<tbody>
+							{reportData.incidents.length === 0 ? (
+								<tr>
+									<td colSpan={7} style={{ padding: '24px', textAlign: 'center', color: '#10b981', fontWeight: 'bold' }}>
+										✅ Great news! No power factor drops below {reportData.threshold} were recorded during this period.
+									</td>
+								</tr>
+							) : (
+								reportData.incidents.map((inc: any) => (
+									<tr key={inc.id} style={{ borderBottom: '1px solid #ddd' }}>
+										<td style={{ padding: '6px 8px', fontSize: '11px', textAlign: 'center' }}>{inc.id}</td>
+										{reportData.timeInterval === 'episodes' ? (
+											<>
+												<td style={{ padding: '6px 8px', fontSize: '11px', fontWeight: 600 }}>{inc.startStr}</td>
+												<td style={{ padding: '6px 8px', fontSize: '11px' }}>{inc.endStr}</td>
+												<td style={{ padding: '6px 8px', fontSize: '11px', textAlign: 'center', fontWeight: 600, color: '#4f46e5' }}>{inc.durationStr}</td>
+												<td style={{ padding: '6px 8px', fontSize: '11px', textAlign: 'center' }}>
+													<span style={{ background: '#fee2e2', color: '#b91c1c', fontWeight: 'bold', padding: '2px 8px', borderRadius: '4px' }}>
+														{inc.minPfStr}
+													</span>
+												</td>
+												<td style={{ padding: '6px 8px', fontSize: '11px', textAlign: 'center' }}>{inc.avgPfStr}</td>
+												<td style={{ padding: '6px 8px', fontSize: '11px', textAlign: 'center', color: '#dc2626', fontWeight: 600 }}>
+													-{inc.deficit}
+												</td>
+											</>
+										) : (
+											<>
+												<td style={{ padding: '6px 8px', fontSize: '11px', fontWeight: 600 }}>{inc.timestampStr}</td>
+												<td style={{ padding: '6px 8px', fontSize: '11px' }}>{inc.meterName}</td>
+												<td style={{ padding: '6px 8px', fontSize: '11px', textAlign: 'center' }}>
+													<span style={{ background: '#fee2e2', color: '#b91c1c', fontWeight: 'bold', padding: '2px 8px', borderRadius: '4px' }}>
+														{inc.minPfStr}
+													</span>
+												</td>
+												<td style={{ padding: '6px 8px', fontSize: '11px', textAlign: 'center' }}>{reportData.threshold}</td>
+												<td style={{ padding: '6px 8px', fontSize: '11px', textAlign: 'center', color: '#dc2626', fontWeight: 600 }}>
+													-{inc.deficit}
+												</td>
+											</>
+										)}
+									</tr>
+								))
+							)}
+						</tbody>
+					</table>
+					
+					{/* Save, Download PDF & CSV Export Buttons */}
+					<div className="no-print mt-4 pb-4 px-4" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
+						<div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
+							<button 
+								className="btn btn-primary" 
+								onClick={() => {
+									let csvContent = 'data:text/csv;charset=utf-8,';
+									if (reportData.timeInterval === 'episodes') {
+										csvContent += `S.No,Start Time (IST),End Time (IST),Duration,Meter Name,Min Power Factor,Avg Power Factor,Max Deficit Below ${reportData.threshold}\n`;
+										reportData.incidents.forEach((inc: any) => {
+											csvContent += `"${inc.id}","${inc.startStr}","${inc.endStr}","${inc.durationStr}","${inc.meterName}","${inc.minPfStr}","${inc.avgPfStr}","${inc.deficit}"\n`;
+										});
+									} else {
+										csvContent += `S.No,Timestamp (IST),Meter Name,Measured Power Factor,Threshold,Deficit Below ${reportData.threshold}\n`;
+										reportData.incidents.forEach((inc: any) => {
+											csvContent += `"${inc.id}","${inc.timestampStr}","${inc.meterName}","${inc.minPfStr}","${reportData.threshold}","${inc.deficit}"\n`;
+										});
+									}
+									const encodedUri = encodeURI(csvContent);
+									const link = document.createElement('a');
+									link.setAttribute('href', encodedUri);
+									link.setAttribute('download', `power_factor_report_${reportData.meterName}_${startDate}_to_${endDate}.csv`);
+									document.body.appendChild(link);
+									link.click();
+									document.body.removeChild(link);
+								}}
+								style={{ minWidth: '180px' }}
+							>
+								<span className="material-symbols-rounded align-middle me-2">csv</span>
+								Export CSV
+							</button>
 							<button 
 								className="btn btn-dark" 
 								onClick={handleDownloadReport} 
