@@ -63,26 +63,41 @@ function getActiveMs(t: number): number {
 	return activeMs;
 }
 
+const kolkataFormatter = new Intl.DateTimeFormat('en-IN', {
+	timeZone: 'Asia/Kolkata',
+	year: 'numeric',
+	month: '2-digit',
+	day: '2-digit',
+	hour: '2-digit',
+	minute: '2-digit',
+	second: '2-digit',
+	hour12: true
+});
+
+function formatKolkata(ts: number | Date): string {
+	return kolkataFormatter.format(typeof ts === 'number' ? new Date(ts) : ts);
+}
+
 function getInterpolatedReading(data: any[], targetTs: number) {
 	if (!data || data.length === 0) return null;
 
+	let low = 0;
+	let high = data.length - 1;
 	let prev: any = null;
 	let next: any = null;
 
-	for (let i = 0; i < data.length; i++) {
-		const dp = data[i];
-		if (dp.startTimestamp === targetTs) {
-			return dp;
+	while (low <= high) {
+		const mid = (low + high) >> 1;
+		const midTs = data[mid].startTimestamp;
+		if (midTs === targetTs) {
+			return data[mid];
 		}
-		if (dp.startTimestamp < targetTs) {
-			if (!prev || dp.startTimestamp > prev.startTimestamp) {
-				prev = dp;
-			}
-		}
-		if (dp.startTimestamp > targetTs) {
-			if (!next || dp.startTimestamp < next.startTimestamp) {
-				next = dp;
-			}
+		if (midTs < targetTs) {
+			prev = data[mid];
+			low = mid + 1;
+		} else {
+			next = data[mid];
+			high = mid - 1;
 		}
 	}
 
@@ -365,8 +380,8 @@ export default function ReportsPage() {
 					incidents = episodes.map((ep: any, idx: number) => {
 						const durationMs = Math.max(ep.endTimestamp - ep.startTimestamp, 60000);
 						const durationStr = formatDuration(durationMs);
-						const startStr = new Date(ep.startTimestamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
-						const endStr = new Date(ep.endTimestamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+						const startStr = formatKolkata(ep.startTimestamp);
+						const endStr = formatKolkata(ep.endTimestamp);
 						const avgPf = ep.sumPf / ep.count;
 						const maxDeficit = (threshold - ep.minPf).toFixed(4);
 
@@ -391,7 +406,7 @@ export default function ReportsPage() {
 						idx++;
 						const val = Number(r.reading);
 						const startMs = r.startTimestamp;
-						const formattedTime = new Date(startMs).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+						const formattedTime = formatKolkata(startMs);
 						return {
 							id: idx,
 							startTimestamp: startMs,
@@ -432,8 +447,8 @@ export default function ReportsPage() {
 							idx++;
 							const startMs = b.startTs;
 							const endMs = startMs + bucketMs;
-							const startStr = new Date(startMs).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
-							const endStr = new Date(endMs).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+							const startStr = formatKolkata(startMs);
+							const endStr = formatKolkata(endMs);
 							const avgPf = b.sumPf / b.count;
 							return {
 								id: idx,
@@ -464,7 +479,7 @@ export default function ReportsPage() {
 					meterName: pfMeterName,
 					threshold: threshold,
 					period: `${startDate} to ${endDate}`,
-					generatedAt: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
+					generatedAt: formatKolkata(new Date()),
 					userName: userProfile?.username || 'Admin User',
 					targetName: adminPreferences?.displayTitle || 'ABSOLUTE ENERGY',
 					address: settings.defaultAddress || 'Plot R-226, TTC Industrial Area, MIDC Rabale, Navi Mumbai, MH 400701',
@@ -504,8 +519,8 @@ export default function ReportsPage() {
 					// 1. Entire period is offline
 					outages.push({
 						id: 1,
-						start: new Date(rangeStartTs).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
-						end: new Date(evaluationEndTs).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
+						start: formatKolkata(rangeStartTs),
+						end: formatKolkata(evaluationEndTs),
 						durationMs: totalPeriodMs,
 						durationStr: formatDuration(totalPeriodMs),
 						startTimestamp: rangeStartTs,
@@ -518,8 +533,8 @@ export default function ReportsPage() {
 					if (startGap > gapThresholdMs) {
 						outages.push({
 							id: outages.length + 1,
-							start: new Date(rangeStartTs).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
-							end: new Date(firstTs).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
+							start: formatKolkata(rangeStartTs),
+							end: formatKolkata(firstTs),
 							durationMs: startGap,
 							durationStr: formatDuration(startGap),
 							startTimestamp: rangeStartTs,
@@ -535,8 +550,8 @@ export default function ReportsPage() {
 						if (diff > gapThresholdMs) {
 							outages.push({
 								id: outages.length + 1,
-								start: new Date(sTs).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
-								end: new Date(eTs).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
+								start: formatKolkata(sTs),
+								end: formatKolkata(eTs),
 								durationMs: diff,
 								durationStr: formatDuration(diff),
 								startTimestamp: sTs,
@@ -551,8 +566,8 @@ export default function ReportsPage() {
 					if (endGap > gapThresholdMs) {
 						outages.push({
 							id: outages.length + 1,
-							start: new Date(lastTs).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
-							end: new Date(evaluationEndTs).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
+							start: formatKolkata(lastTs),
+							end: formatKolkata(evaluationEndTs),
 							durationMs: endGap,
 							durationStr: formatDuration(endGap),
 							startTimestamp: lastTs,
@@ -577,8 +592,8 @@ export default function ReportsPage() {
 						segments.push({
 							type: 'online',
 							widthPct: ((o.startTimestamp - cursor) / totalPeriodMs) * 100,
-							startStr: new Date(cursor).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
-							endStr: new Date(o.startTimestamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
+							startStr: formatKolkata(cursor),
+							endStr: formatKolkata(o.startTimestamp)
 						});
 					}
 					segments.push({
@@ -593,8 +608,8 @@ export default function ReportsPage() {
 					segments.push({
 						type: 'online',
 						widthPct: ((evaluationEndTs - cursor) / totalPeriodMs) * 100,
-						startStr: new Date(cursor).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
-						endStr: new Date(evaluationEndTs).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
+						startStr: formatKolkata(cursor),
+						endStr: formatKolkata(evaluationEndTs)
 					});
 				}
 
@@ -606,7 +621,7 @@ export default function ReportsPage() {
 					meterName: meterName,
 					period: `${new Date(startDate).toLocaleDateString('en-IN')} to ${new Date(endDate).toLocaleDateString('en-IN')}`,
 					billMonth: 'Downtime',
-					generatedAt: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
+					generatedAt: formatKolkata(new Date()),
 					gapThresholdMinutes: gapIntervalMinutes,
 					outages: outages,
 					totalDowntimeStr: formatDuration(totalDowntimeMs),
@@ -850,7 +865,7 @@ export default function ReportsPage() {
 			if (!element) throw new Error('Report element not found');
 
 			const canvas = await html2canvas(element, { 
-				scale: 2,
+				scale: 1.5,
 				useCORS: true,
 				logging: false,
 				backgroundColor: '#ffffff'
@@ -876,28 +891,29 @@ export default function ReportsPage() {
 			const pdfBase64 = pdf.output('datauristring');
 
 			const isCut = reportData.type === 'power_cut';
+			const isPf = reportData.type === 'power_factor';
 			const payload = {
-				billMonth: isCut ? 'Downtime' : reportData.billMonth,
+				billMonth: isCut ? 'Downtime' : (isPf ? 'Power Factor' : (reportData.billMonth || 'Report')),
 				periodStart: startDate,
 				periodEnd: endDate,
-				meterName: reportData.meterName,
-				targetName: reportData.targetName,
-				totalKvah: isCut ? reportData.availabilityPct : (reportData.fetchedKvah || 0),
-				totalKwh: isCut ? reportData.outages?.length : (reportData.units || 0),
-				energyCharges: isCut ? 0 : (reportData.industrialCharges || 0),
-				wheelingCharges: isCut ? 0 : (reportData.totalWheeling || 0),
-				todEc: isCut ? 0 : (reportData.netTOD || 0),
-				demandCharges: isCut ? 0 : (reportData.demandCharges || 0),
-				fac: isCut ? 0 : (reportData.totalFAC || 0),
-				electricityDuty: isCut ? 0 : (reportData.totalElectricityDuty || 0),
-				taxOnSale: isCut ? 0 : (reportData.totalTaxOnSale || 0),
-				excessDemand: isCut ? 0 : (reportData.excessDemandCharges || 0),
-				grandTotal: isCut ? 0 : (reportData.grandTotal || 0),
-				powerFactor: isCut ? 0 : (reportData.powerFactor || 0),
-				billedDemand: isCut ? 0 : (reportData.billedDemand || 0),
-				actualDemand: isCut ? 0 : (reportData.actualDemand || 0),
+				meterName: reportData.meterName || 'Meter',
+				targetName: reportData.targetName || '',
+				totalKvah: isCut ? reportData.availabilityPct : (isPf ? Number(reportData.avgLowPf || 0) : (reportData.fetchedKvah || 0)),
+				totalKwh: isCut ? reportData.outages?.length : (isPf ? reportData.totalIncidents : (reportData.units || 0)),
+				energyCharges: (isCut || isPf) ? 0 : (reportData.industrialCharges || 0),
+				wheelingCharges: (isCut || isPf) ? 0 : (reportData.totalWheeling || 0),
+				todEc: (isCut || isPf) ? 0 : (reportData.netTOD || 0),
+				demandCharges: (isCut || isPf) ? 0 : (reportData.demandCharges || 0),
+				fac: (isCut || isPf) ? 0 : (reportData.totalFAC || 0),
+				electricityDuty: (isCut || isPf) ? 0 : (reportData.totalElectricityDuty || 0),
+				taxOnSale: (isCut || isPf) ? 0 : (reportData.totalTaxOnSale || 0),
+				excessDemand: (isCut || isPf) ? 0 : (reportData.excessDemandCharges || 0),
+				grandTotal: (isCut || isPf) ? 0 : (reportData.grandTotal || 0),
+				powerFactor: isPf ? Number(reportData.avgLowPf || 0) : (isCut ? 0 : (reportData.powerFactor || 0)),
+				billedDemand: (isCut || isPf) ? 0 : (reportData.billedDemand || 0),
+				actualDemand: (isCut || isPf) ? 0 : (reportData.actualDemand || 0),
 				fullReport: reportData,
-				createdBy: reportData.userName,
+				createdBy: reportData.userName || 'ADMIN',
 				pdfData: pdfBase64
 			};
 			const res = await fetch('/api/saved-reports', {
@@ -927,7 +943,7 @@ export default function ReportsPage() {
 			if (!element) throw new Error('Report element not found');
 
 			const canvas = await html2canvas(element, { 
-				scale: 2,
+				scale: 1.5,
 				useCORS: true,
 				logging: false,
 				backgroundColor: '#ffffff'
@@ -951,9 +967,19 @@ export default function ReportsPage() {
 				heightLeft -= pageHeight;
 			}
 			const isCut = reportData.type === 'power_cut';
-			const fileName = isCut 
-				? `Outage_Report_${reportData.period.replace(/\s+/g, '_')}_${reportData.meterName.replace(/[^a-z0-9]/gi, '_')}.pdf`
-				: `Bill_Report_${reportData.billMonth.replace(/\s+/g, '_')}_${reportData.meterName.replace(/[^a-z0-9]/gi, '_')}.pdf`;
+			const isPf = reportData.type === 'power_factor';
+
+			const periodClean = (reportData.period || '').replace(/\s+/g, '_');
+			const monthClean = (reportData.billMonth || reportData.period || 'Report').replace(/\s+/g, '_');
+			const meterClean = (reportData.meterName || 'Meter').replace(/[^a-z0-9]/gi, '_');
+
+			let fileName = `Bill_Report_${monthClean}_${meterClean}.pdf`;
+			if (isCut) {
+				fileName = `Outage_Report_${periodClean}_${meterClean}.pdf`;
+			} else if (isPf) {
+				fileName = `PowerFactor_Report_${periodClean}_${meterClean}.pdf`;
+			}
+
 			pdf.save(fileName);
 			setSavedMsg(`✅ Report downloaded: ${fileName}`);
 		} catch (e: any) {
