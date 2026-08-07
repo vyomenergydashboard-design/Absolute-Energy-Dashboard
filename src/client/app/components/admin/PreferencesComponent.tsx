@@ -1548,6 +1548,26 @@ function DashboardSettingsSection() {
 					</div>
 
 					<div>
+						<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Sustained Evaluation Interval</Label>
+						<Input 
+							type="select" 
+							bsSize="sm" 
+							value={settings.pfAlertIntervalMinutes ?? 15} 
+							onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+								updateSettings({ pfAlertIntervalMinutes: Number(e.target.value) });
+								setSaved(false);
+							}}
+							style={{ height: '31px', fontSize: '13px', padding: '4px 8px' }}
+						>
+							<option value={1}>Instantaneous (Every Reading)</option>
+							<option value={5}>5 Minutes Average</option>
+							<option value={15}>15 Minutes Average (Default)</option>
+							<option value={30}>30 Minutes Average</option>
+							<option value={60}>1 Hour Average</option>
+						</Input>
+					</div>
+
+					<div>
 						<Label style={{ fontSize: '11px', color: 'var(--text-label, #6B7280)', marginBottom: '4px' }}>Mail Alarm Repeat Cooldown</Label>
 						<Input 
 							type="select" 

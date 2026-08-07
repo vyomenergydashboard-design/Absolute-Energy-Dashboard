@@ -276,21 +276,56 @@ async function checkAndSendPfAlert(db, meterId, value, timestamp) {
     if (!settingsRow || !settingsRow.value) return;
     const settings = typeof settingsRow.value === 'string' ? JSON.parse(settingsRow.value) : settingsRow.value;
 
-    const isConfiguredPfMeter = settings.reportPfMeterId ? (settings.reportPfMeterId === meterId) : true;
+    // Respect user's enable/disable toggle for PF email alerts
+    if (settings.pfAlertEnabled === false) return;
+
     const threshold = Number(settings.lowPfThreshold) || 0.95;
 
-    if (value < threshold) {
-      const meterRow = await db.oneOrNone(`SELECT id, name, identifier FROM meters WHERE id = $1`, [meterId]);
-      if (!meterRow) return;
+    const meterRow = await db.oneOrNone(`SELECT id, name, identifier FROM meters WHERE id = $1`, [meterId]);
+    if (!meterRow) return;
 
-      const meterName = meterRow.name || meterRow.identifier;
-      const isPfIdentifier = (meterName || '').toLowerCase().includes('pf') || (meterName || '').toLowerCase().includes('power_factor');
+    const meterName = meterRow.name || meterRow.identifier || '';
+    // Strict regex matching Power Factor meter identifiers (e.g. PF1, PF2, PF_Avg, Power_Factor) while excluding kW, kVA, kVAR, Voltage, Current, etc.
+    const isPfIdentifier = /(?:^|[^a-z0-9])pf(?:[0-9_]|$)|power_?factor/i.test(meterName);
+    const isTargetMeter = (settings.reportPfMeterId && settings.reportPfMeterId === meterId) || isPfIdentifier;
 
-      if (isConfiguredPfMeter || isPfIdentifier) {
-        const recipient = settings.pfAlertRecipientEmail || settings.reportRecipientEmail;
-        const cooldownMinutes = Number(settings.pfAlertCooldownMinutes) || 30;
-        await sendPfAlertNotification(meterName, meterId, value, threshold, recipient, timestamp || new Date(), cooldownMinutes);
+    if (!isTargetMeter) return;
+
+    // Sustained evaluation interval: check average PF over configured interval (default 15 mins)
+    const intervalMinutes = Number(settings.pfAlertIntervalMinutes) || 15;
+    let evalPf = value;
+    let evalDetails = `Instantaneous: ${value.toFixed(3)}`;
+
+    if (intervalMinutes > 1) {
+      const windowStart = new Date(Date.now() - intervalMinutes * 60 * 1000);
+      const agg = await db.oneOrNone(
+        `SELECT AVG(reading) as avg_pf, COUNT(id) as cnt, MIN(reading) as min_pf 
+         FROM readings 
+         WHERE meter_id = $1 AND start_timestamp >= $2`,
+        [meterId, windowStart]
+      );
+
+      if (agg && Number(agg.cnt) >= 1) {
+        evalPf = Number(agg.avg_pf);
+        evalDetails = `${intervalMinutes}-Min Avg: ${evalPf.toFixed(3)} (Min: ${Number(agg.min_pf).toFixed(3)}, ${agg.cnt} samples)`;
       }
+    }
+
+    // Only send alert if the evaluated interval average power factor is sustained below threshold
+    if (evalPf < threshold) {
+      const recipient = settings.pfAlertRecipientEmail || settings.reportRecipientEmail;
+      const cooldownMinutes = Number(settings.pfAlertCooldownMinutes) || 30;
+      await sendPfAlertNotification(
+        meterName, 
+        meterId, 
+        evalPf, 
+        threshold, 
+        recipient, 
+        timestamp || new Date(), 
+        cooldownMinutes, 
+        intervalMinutes, 
+        evalDetails
+      );
     }
   } catch (_) {
     // Ignore alert check failure quietly

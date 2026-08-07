@@ -81,6 +81,7 @@ export interface DashboardSettings {
 	pfAlertEnabled?: boolean;
 	pfAlertRecipientEmail?: string;
 	pfAlertCooldownMinutes?: number;
+	pfAlertIntervalMinutes?: number;
 	dashboardGraphDays?: number;
 	rateHistory?: TariffRateConfig[];
 	energyBudgetKwh?: number;
@@ -114,6 +115,7 @@ const defaultSettings: DashboardSettings = {
 	pfAlertEnabled: false,
 	pfAlertRecipientEmail: '',
 	pfAlertCooldownMinutes: 30,
+	pfAlertIntervalMinutes: 15,
 	dashboardGraphDays: 1,
 	energyBudgetKwh: 0,
 	rateHistory: [{
