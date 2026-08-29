@@ -131,7 +131,7 @@
 		"draw-svg-path": "^1.0.0",
 		"dup": "^1.0.0",
 		"get-canvas-context": "^1.0.2",
-		"@redux-devtools/extension": "~3.2.5",
+		"@redux-devtools/extension": "~4.0.0",
 		"@types/d3": "~7.4.3",
 		"@types/lodash": "~4.17.4",
 		"@types/node": "~20.19.0",
